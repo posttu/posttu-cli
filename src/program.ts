@@ -44,7 +44,7 @@ export function createProgram(runtime: CliRuntime): Command {
 	program
 		.name("posttu")
 		.description(
-			"Official Posttu CLI — social media scheduling, OnlyFans/Fansly/Fanvue automation, unified inbox, scrapers, workflows, webhooks, and MCP setup",
+			"Posttu CLI — social media scheduling, OnlyFans/Fansly/Fanvue automation, unified inbox, scrapers, workflows, webhooks, and MCP setup",
 		)
 		.version(CLI_VERSION, "-v, --version", "Display the Posttu CLI version")
 		.option("--json", "Emit machine-readable JSON output", false)
