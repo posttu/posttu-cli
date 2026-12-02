@@ -1,0 +1,209 @@
+# `@posttu/cli`
+
+Official command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
+
+Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **677 `/api/v1/*` REST endpoints** via `posttu api`.
+
+- **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
+- **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
+- **Powered by `@posttu/sdk`** — strict TypeScript, automatic retries on `429`/`5xx`, and zero-dependency Svix HMAC-SHA256 webhook verification
+
+---
+
+## Installation
+
+```bash
+# npm
+npm install -g @posttu/cli
+
+# pnpm
+pnpm add -g @posttu/cli
+
+# bun
+bun add -g @posttu/cli
+
+# Or run directly without installing
+npx @posttu/cli --help
+```
+
+Requires **Node.js 18+**.
+
+---
+
+## Authentication
+
+Create a Developer API Key in your Posttu dashboard under **Settings → API Keys**, then log in:
+
+```bash
+posttu auth login --key pt_live_your_api_key
+```
+
+Credentials are stored with `0600` file permissions at `~/.config/posttu/config.json`.
+
+### Precedence & Environment Variables
+
+1. CLI flags (`--api-key`, `--base-url`)
+2. Environment variables (`POSTTU_API_KEY`, `POSTTU_BASE_URL`)
+3. Saved config (`~/.config/posttu/config.json`)
+
+Check active credentials or verify API connectivity:
+
+```bash
+posttu auth status --verify
+posttu auth logout
+```
+
+---
+
+## Quick Examples
+
+### Multi-Channel Post Scheduling
+
+```bash
+# Preview payload safely without sending
+posttu posts create \
+  --text "Shipping our v2 creator toolkit today!" \
+  --channels chn_twitter_1,chn_linkedin_2 \
+  --schedule "2026-12-10T15:00:00.000Z" \
+  --media med_banner_01 \
+  --dry-run --json
+
+# List scheduled posts as JSON
+posttu posts list --status SCHEDULED --limit 20 --json
+
+# Approve or reject queued posts
+posttu posts approve --ids post_1,post_2
+posttu posts reject --ids post_3 --reason "Update hero thumbnail"
+```
+
+### Creator Platform Shortcuts (OnlyFans, Fansly, Fanvue)
+
+```bash
+# OnlyFans profile, paywalled Mass DM broadcast, and direct message
+posttu onlyfans me --channel ch_onlyfans_123
+posttu onlyfans broadcast \
+  --channel ch_onlyfans_123 \
+  --text "Exclusive weekend drop is live!" \
+  --price 15 \
+  --media med_vault_01,med_vault_02 \
+  --preview med_preview_01 \
+  --lists fans \
+  --online-only \
+  --dry-run
+posttu onlyfans dm --channel ch_onlyfans_123 --chat chat_987 --text "Thanks for subscribing!" --price 10
+
+# Fansly profile, DM, and earnings
+posttu fansly me --channel ch_fansly_123
+posttu fansly dm --channel ch_fansly_123 --chat chat_456 --text "Welcome clip!" --price 12
+posttu fansly earnings --channel ch_fansly_123 --json
+
+# Fanvue profile, mass message broadcast, and earnings
+posttu fanvue me --channel ch_fanvue_123
+posttu fanvue broadcast --channel ch_fanvue_123 --text "VIP bundle dropped!" --price 20 --dry-run
+posttu fanvue earnings --channel ch_fanvue_123 --json
+```
+
+### Calendar, Unified Inbox, Listening & Workflows
+
+```bash
+# Grouped content calendar
+posttu calendar list --start 2026-12-01T00:00:00Z --end 2026-12-31T23:59:59Z --json
+
+# Unified inbox
+posttu inbox list --limit 25 --unread --json
+posttu inbox reply --item inb_123 --channel ch_ig_1 --platform instagram --text "Appreciate you!"
+posttu inbox dm --channel ch_instagram_1 --to chat_777 --text "Sent you the link!"
+
+# Social listening
+posttu listening keywords --json
+posttu listening add --keyword "posttu" --platforms twitter,reddit,instagram
+posttu listening analytics --days 30 --json
+
+# Automation workflows
+posttu workflows list --active --json
+posttu workflows get wf_123 --json
+posttu workflows trigger wf_123 --data '{"source":"ci","release":"1.0.0"}' --json
+posttu workflows runs wf_123 --limit 10 --json
+```
+
+### Public Social Media Scrapers (27+ Platforms)
+
+```bash
+# List all supported scraper platforms and actions
+posttu scrape list
+
+# Scrape TikTok profile, YouTube video & transcript, Instagram profile, and more
+posttu scrape tiktok profile --param handle=posttu --json
+posttu scrape youtube video --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
+posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
+```
+
+### Raw API Escape Hatch (All 677 `/api/v1/*` Endpoints)
+
+```bash
+posttu api POST /api/v1/onlyfans/broadcasts \
+  --data '{"channelId":"ch_of_1","text":"Flash sale!","price":9.99,"user_lists":["fans"]}' \
+  --json
+
+# Load body from a file with @file syntax
+posttu api POST /api/v1/posts/create --data @payload.json --dry-run --json
+```
+
+### One-Command MCP Setup for AI Clients
+
+Generate ready-to-paste MCP server configuration pointing to `https://posttu.com/api/v1/mcp`:
+
+```bash
+posttu mcp config --client claude-code
+posttu mcp config --client claude-desktop
+posttu mcp config --client cursor
+posttu mcp config --client zed
+posttu mcp config --client windsurf
+posttu mcp config --client openclaw --format toml
+```
+
+### Verify Posttu / Svix Webhooks
+
+```bash
+posttu webhooks verify \
+  --secret whsec_... \
+  --id msg_2abc123 \
+  --timestamp 1735689600 \
+  --signature "v1,..." \
+  --payload @webhook-body.json \
+  --json
+```
+
+---
+
+## Global Flags & Exit Codes
+
+| Flag | Description |
+| :--- | :--- |
+| `--json` | Emit compact machine-readable JSON to stdout (and structured JSON errors to stderr) |
+| `--pretty` | Pretty-print indented output (combines with `--json` for 2-space JSON) |
+| `--api-key <key>` | Override API key for a single command |
+| `--base-url <url>` | Override API base URL (default: `https://posttu.com`) |
+| `--timeout <ms>` | Per-request timeout in milliseconds (default: `30000`) |
+| `--dry-run` | Preview HTTP method, URL, query, and body on mutating commands without sending |
+
+| Exit Code | Meaning |
+| :---: | :--- |
+| `0` | Success |
+| `1` | API or runtime error |
+| `2` | CLI usage, missing flag, or validation error |
+| `3` | Authentication error (missing API key, `401`, or `403`) |
+| `4` | Webhook signature or timestamp verification failure |
+
+---
+
+## Documentation & Links
+
+- [Posttu CLI Docs](https://docs.posttu.com/cli)
+- [Posttu TypeScript SDK (`@posttu/sdk`)](https://docs.posttu.com/sdk)
+- [Posttu MCP Server](https://docs.posttu.com/mcp-server)
+- [Posttu Website](https://posttu.com)
+
+## License
+
+MIT © [Posttu](https://posttu.com)

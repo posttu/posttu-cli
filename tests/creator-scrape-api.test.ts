@@ -1,0 +1,365 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { EXIT_CODES, runCli, type CliRuntime } from "../src/index";
+
+interface RecordedCall {
+	url: string;
+	method: string;
+	headers: Record<string, string>;
+	body: unknown;
+}
+
+async function runWithResponder(
+	tempDir: string,
+	argv: string[],
+	responder: (call: RecordedCall) => Response,
+): Promise<{
+	exitCode: number;
+	stdout: string;
+	stderr: string;
+	calls: RecordedCall[];
+}> {
+	let stdout = "";
+	let stderr = "";
+	const calls: RecordedCall[] = [];
+
+	const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+		const rawBody = typeof init?.body === "string" ? init.body : undefined;
+		const headers = (init?.headers ?? {}) as Record<string, string>;
+		const call: RecordedCall = {
+			url: String(input),
+			method: init?.method ?? "GET",
+			headers,
+			body: rawBody ? (JSON.parse(rawBody) as unknown) : undefined,
+		};
+		calls.push(call);
+		return responder(call);
+	};
+
+	const runtime: CliRuntime = {
+		env: { POSTTU_API_KEY: "pt_creator_key_7890" },
+		cwd: tempDir,
+		homeDir: tempDir,
+		configPath: join(tempDir, "config.json"),
+		fetch: fetchImpl,
+		isStdoutTty: false,
+		streams: {
+			stdout: (text: string): void => {
+				stdout += text;
+			},
+			stderr: (text: string): void => {
+				stderr += text;
+			},
+		},
+	};
+
+	const exitCode = await runCli(argv, runtime);
+	return { exitCode, stdout, stderr, calls };
+}
+
+function okJson(payload: unknown): Response {
+	return new Response(JSON.stringify(payload), {
+		status: 200,
+		headers: { "content-type": "application/json" },
+	});
+}
+
+describe("creator shortcuts, scrapers, raw API, and errors", () => {
+	let tempDir: string;
+
+	beforeEach(() => {
+		tempDir = mkdtempSync(join(tmpdir(), "posttu-cli-creator-"));
+	});
+
+	afterEach(() => {
+		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("executes OnlyFans broadcast (live + dry-run), me, and dm", async () => {
+		const dry = await runWithResponder(
+			tempDir,
+			[
+				"onlyfans",
+				"broadcast",
+				"--channel",
+				"ch_of_1",
+				"--text",
+				"Weekend VIP drop",
+				"--price",
+				"19.99",
+				"--media",
+				"m1,m2",
+				"--preview",
+				"p1",
+				"--lists",
+				"fans,vip",
+				"--online-only",
+				"--dry-run",
+				"--json",
+			],
+			() => okJson({}),
+		);
+		expect(dry.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(dry.calls).toHaveLength(0);
+		expect(JSON.parse(dry.stdout)).toMatchObject({
+			dryRun: true,
+			method: "POST",
+			path: "/api/v1/onlyfans/broadcasts",
+			body: {
+				channelId: "ch_of_1",
+				text: "Weekend VIP drop",
+				price: 19.99,
+				mediaIds: ["m1", "m2"],
+				previewMediaIds: ["p1"],
+				user_lists: ["fans", "vip"],
+				online_only: true,
+			},
+		});
+
+		const live = await runWithResponder(
+			tempDir,
+			[
+				"onlyfans",
+				"broadcast",
+				"--channel",
+				"ch_of_1",
+				"--text",
+				"Live drop",
+				"--price",
+				"15",
+				"--lists",
+				"fans",
+				"--json",
+			],
+			() => okJson({ success: true, broadcastId: "bc_1" }),
+		);
+		expect(live.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(live.calls[0]?.url).toBe("https://posttu.com/api/v1/onlyfans/broadcasts");
+		expect(live.calls[0]?.body).toEqual({
+			channelId: "ch_of_1",
+			text: "Live drop",
+			price: 15,
+			user_lists: ["fans"],
+		});
+
+		const dm = await runWithResponder(
+			tempDir,
+			[
+				"onlyfans",
+				"dm",
+				"--channel",
+				"ch_of_1",
+				"--chat",
+				"fan_88",
+				"--text",
+				"Private clip",
+				"--price",
+				"25",
+				"--locked-text",
+				"--json",
+			],
+			() => okJson({ success: true }),
+		);
+		expect(dm.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(dm.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/onlyfans/conversations/message/send",
+		);
+		expect(dm.calls[0]?.body).toEqual({
+			channelId: "ch_of_1",
+			platform: "ONLYFANS",
+			chatId: "fan_88",
+			messageData: {
+				message: "Private clip",
+				price: 25,
+				onlyfans: { lockedText: true },
+			},
+		});
+	});
+
+	it("executes Fansly earnings/dm/me and Fanvue broadcast/earnings/me", async () => {
+		const fanslyEarnings = await runWithResponder(
+			tempDir,
+			["fansly", "earnings", "--channel", "ch_fl_1", "--json"],
+			() => okJson({ totalEarnings: 4200 }),
+		);
+		expect(fanslyEarnings.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(fanslyEarnings.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fansly/earnings/summary",
+		);
+		expect(fanslyEarnings.calls[0]?.body).toEqual({ channelId: "ch_fl_1" });
+
+		const fanslyDm = await runWithResponder(
+			tempDir,
+			[
+				"fansly",
+				"dm",
+				"--channel",
+				"ch_fl_1",
+				"--chat",
+				"chat_fl_2",
+				"--text",
+				"Welcome!",
+				"--price",
+				"10",
+				"--json",
+			],
+			() => okJson({ sent: true }),
+		);
+		expect(fanslyDm.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(fanslyDm.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fansly/conversations/message/send",
+		);
+
+		const fanvueBroadcast = await runWithResponder(
+			tempDir,
+			[
+				"fanvue",
+				"broadcast",
+				"--channel",
+				"ch_fv_1",
+				"--text",
+				"New VIP bundle",
+				"--price",
+				"20",
+				"--json",
+			],
+			() => okJson({ queued: true }),
+		);
+		expect(fanvueBroadcast.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(fanvueBroadcast.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fanvue/broadcasts/send",
+		);
+		expect(fanvueBroadcast.calls[0]?.body).toEqual({
+			channelId: "ch_fv_1",
+			text: "New VIP bundle",
+			price: 20,
+		});
+
+		const fanvueEarnings = await runWithResponder(
+			tempDir,
+			["fanvue", "earnings", "--channel", "ch_fv_1", "--json"],
+			() => okJson({ net: 1850 }),
+		);
+		expect(fanvueEarnings.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(fanvueEarnings.calls[0]?.url).toBe("https://posttu.com/api/v1/fanvue/earnings");
+
+		const fanvueSummary = await runWithResponder(
+			tempDir,
+			["fanvue", "earnings", "--channel", "ch_fv_1", "--creator", "uuid_123", "--json"],
+			() => okJson({ total: 1850 }),
+		);
+		expect(fanvueSummary.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(fanvueSummary.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fanvue/earnings/summary",
+		);
+		expect(fanvueSummary.calls[0]?.body).toEqual({
+			channelId: "ch_fv_1",
+			creatorUserUuid: "uuid_123",
+		});
+	});
+
+	it("runs public scrapers across platforms with kebab/camel/direct resolution", async () => {
+		const tiktok = await runWithResponder(
+			tempDir,
+			["scrape", "tiktok", "profile", "--param", "handle=posttu", "--json"],
+			() => okJson({ handle: "posttu", followers: 12000 }),
+		);
+		expect(tiktok.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(tiktok.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/scrape/tiktok/profile?handle=posttu",
+		);
+
+		const transcript = await runWithResponder(
+			tempDir,
+			[
+				"scrape",
+				"youtube",
+				"video-transcript",
+				"--param",
+				"url=https://www.youtube.com/watch?v=abc123",
+				"--json",
+			],
+			() => okJson({ transcript: "hello world" }),
+		);
+		expect(transcript.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(transcript.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/scrape/youtube/video/transcript?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc123",
+		);
+
+		const listRes = await runWithResponder(tempDir, ["scrape", "list", "--json"], () =>
+			okJson({}),
+		);
+		expect(listRes.exitCode).toBe(EXIT_CODES.SUCCESS);
+		const catalog = JSON.parse(listRes.stdout) as Record<string, string[]>;
+		expect(catalog.tiktok).toContain("profile");
+		expect(catalog.youtube).toContain("video-transcript");
+	});
+
+	it("executes raw `posttu api` escape hatch with JSON body, @file, query, and clean error exit codes", async () => {
+		const payloadFile = join(tempDir, "broadcast.json");
+		writeFileSync(
+			payloadFile,
+			JSON.stringify({ channelId: "ch_of_1", text: "From file", price: 9 }),
+			"utf8",
+		);
+
+		const res = await runWithResponder(
+			tempDir,
+			[
+				"api",
+				"POST",
+				"/api/v1/onlyfans/broadcasts",
+				"--data",
+				`@${payloadFile}`,
+				"--query",
+				"mode=async",
+				"--header",
+				"X-Trace-Id: trace_1",
+				"--json",
+			],
+			() => okJson({ ok: true, id: "raw_1" }),
+		);
+		expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(res.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/onlyfans/broadcasts?mode=async",
+		);
+		expect(res.calls[0]?.headers["X-Trace-Id"]).toBe("trace_1");
+		expect(res.calls[0]?.body).toEqual({
+			channelId: "ch_of_1",
+			text: "From file",
+			price: 9,
+		});
+
+		const apiErr = await runWithResponder(
+			tempDir,
+			["api", "GET", "/api/v1/posts/missing", "--json"],
+			() =>
+				new Response(JSON.stringify({ error: "Post not found", code: "NOT_FOUND" }), {
+					status: 404,
+					headers: { "content-type": "application/json", "x-request-id": "req_404" },
+				}),
+		);
+		expect(apiErr.exitCode).toBe(EXIT_CODES.ERROR);
+		const parsedErr = JSON.parse(apiErr.stderr) as {
+			ok: boolean;
+			error: { status: number; code: string; requestId: string };
+		};
+		expect(parsedErr.ok).toBe(false);
+		expect(parsedErr.error.status).toBe(404);
+		expect(parsedErr.error.code).toBe("NOT_FOUND");
+		expect(parsedErr.error.requestId).toBe("req_404");
+
+		const authErr = await runWithResponder(
+			tempDir,
+			["api", "GET", "/api/v1/posts/secret", "--json"],
+			() =>
+				new Response(JSON.stringify({ error: "Invalid API key" }), {
+					status: 401,
+					headers: { "content-type": "application/json" },
+				}),
+		);
+		expect(authErr.exitCode).toBe(EXIT_CODES.AUTH);
+	});
+});

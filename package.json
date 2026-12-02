@@ -1,0 +1,70 @@
+{
+  "name": "@posttu/cli",
+  "version": "1.0.0",
+  "description": "Official CLI for the Posttu API — schedule social posts, automate OnlyFans/Fansly/Fanvue broadcasts & DMs, scrape 27+ platforms, verify Svix webhooks, and configure MCP for AI agents.",
+  "license": "MIT",
+  "author": "Posttu <support@posttu.com>",
+  "homepage": "https://posttu.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/posttu/posttu-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/posttu/posttu-cli/issues"
+  },
+  "keywords": [
+    "posttu",
+    "posttu-cli",
+    "social-media-cli",
+    "onlyfans-api",
+    "onlyfans-cli",
+    "fansly-api",
+    "fanvue-api",
+    "social-media-api",
+    "social-media-scheduler",
+    "mcp",
+    "ai-agents",
+    "typescript",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "posttu": "./dist/cli.mjs"
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsup && chmod +x dist/cli.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "@posttu/sdk": "^1.0.0",
+    "commander": "^13.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}
