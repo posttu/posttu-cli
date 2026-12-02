@@ -1,6 +1,6 @@
 import type {
 	FanslySendMessageApiInput,
-	FanvueApiBaseInput,
+	FanvueSendMassMessageApiInput,
 	PosttuPaths,
 } from "@posttu/sdk";
 import type { Command } from "commander";
@@ -54,12 +54,6 @@ interface FanvueBroadcastOptions {
 interface FanvueEarningsOptions {
 	channel: string;
 	creator?: string;
-}
-
-interface FanvueBroadcastPayload extends FanvueApiBaseInput {
-	text: string;
-	price?: number;
-	mediaIds?: string[];
 }
 
 export function registerCreatorCommands(program: Command, runtime: CliRuntime): void {
@@ -271,7 +265,7 @@ function registerFanvueCommands(program: Command, runtime: CliRuntime): void {
 			const price = opts.price !== undefined ? parseNumberOption(opts.price, "--price") : undefined;
 			const mediaIds = opts.media ? parseCsvList(opts.media) : undefined;
 
-			const body: FanvueBroadcastPayload = {
+			const body: FanvueSendMassMessageApiInput = {
 				channelId: opts.channel,
 				text: opts.text,
 				...(price !== undefined ? { price } : {}),

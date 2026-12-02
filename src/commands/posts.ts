@@ -117,6 +117,14 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 				);
 			}
 
+			if (opts.now && (opts.schedule || opts.draft)) {
+				throw new CliError(
+					"Conflicting flags: --now cannot be combined with --schedule or --draft.",
+					EXIT_CODES.USAGE,
+					"CONFLICTING_OPTIONS",
+				);
+			}
+
 			const media = opts.media ? parseCsvList(opts.media) : undefined;
 			const shouldPostImmediately = Boolean(opts.now && !opts.draft && !opts.schedule);
 
@@ -127,7 +135,7 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 						...(opts.title ? { title: opts.title } : {}),
 						...(media && media.length > 0 ? { media } : {}),
 						...(opts.schedule ? { timestamp: opts.schedule } : {}),
-						...(shouldPostImmediately ? { shouldPostImmediately: true } : {}),
+						shouldPostImmediately,
 						...(opts.nsfw ? { isNsfw: true } : {}),
 					},
 					channels,

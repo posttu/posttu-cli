@@ -2,7 +2,11 @@ import type { PosttuPaths, SendComment, SendMessage } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import { parseNumberOption, parsePositiveIntegerOption } from "../parsers";
+import {
+	parseNonNegativeIntegerOption,
+	parseNumberOption,
+	parsePositiveIntegerOption,
+} from "../parsers";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -170,7 +174,7 @@ export function registerInboxCommands(program: Command, runtime: CliRuntime): vo
 				query.limit = parsePositiveIntegerOption(opts.limit, "--limit");
 			}
 			if (opts.offset !== undefined) {
-				query.offset = parsePositiveIntegerOption(opts.offset, "--offset");
+				query.offset = parseNonNegativeIntegerOption(opts.offset, "--offset");
 			}
 			if (opts.type) query.type = opts.type;
 			if (opts.sort) query.sort = opts.sort;

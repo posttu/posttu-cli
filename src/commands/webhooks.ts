@@ -1,7 +1,7 @@
 import { verifyWebhookSignature } from "@posttu/sdk";
 import type { Command } from "commander";
 import { writeOutput } from "../output";
-import { parseIntegerOption, parseRawInput } from "../parsers";
+import { parseNonNegativeIntegerOption, parseRawInput } from "../parsers";
 import type { CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -36,7 +36,7 @@ export function registerWebhooksCommands(program: Command, runtime: CliRuntime):
 			const rawPayload = parseRawInput(opts.payload, runtime.cwd);
 			const toleranceSeconds =
 				opts.tolerance !== undefined
-					? parseIntegerOption(opts.tolerance, "--tolerance")
+					? parseNonNegativeIntegerOption(opts.tolerance, "--tolerance")
 					: undefined;
 
 			const event = await verifyWebhookSignature<Record<string, unknown>>({

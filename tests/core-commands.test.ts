@@ -337,4 +337,82 @@ describe("core resource commands", () => {
 			"https://posttu.com/api/v1/workflow/wf_99/runs?limit=5&status=COMPLETED",
 		);
 	});
+
+	it("explicitly sends shouldPostImmediately: false for --schedule and rejects conflicting --now flags", async () => {
+		const scheduled = await runWithMock(tempDir, [
+			"posts",
+			"create",
+			"--text",
+			"Scheduled launch",
+			"--channels",
+			"chn_1",
+			"--schedule",
+			"2026-12-10T15:00:00.000Z",
+			"--json",
+		]);
+
+		expect(scheduled.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(scheduled.calls).toHaveLength(1);
+		expect(scheduled.calls[0]?.body).toEqual({
+			postDetails: {
+				base: {
+					text: "Scheduled launch",
+					timestamp: "2026-12-10T15:00:00.000Z",
+					shouldPostImmediately: false,
+				},
+				channels: ["chn_1"],
+			},
+			isDraft: false,
+		});
+
+		const conflict = await runWithMock(tempDir, [
+			"posts",
+			"create",
+			"--text",
+			"Conflicting flags",
+			"--channels",
+			"chn_1",
+			"--now",
+			"--schedule",
+			"2026-12-10T15:00:00.000Z",
+			"--json",
+		]);
+		expect(conflict.exitCode).toBe(EXIT_CODES.USAGE);
+		expect(conflict.calls).toHaveLength(0);
+	});
+
+	it("accepts --offset 0 on inbox list and rejects negative --tolerance on webhooks verify", async () => {
+		const inboxZero = await runWithMock(tempDir, [
+			"inbox",
+			"list",
+			"--limit",
+			"10",
+			"--offset",
+			"0",
+			"--json",
+		]);
+		expect(inboxZero.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(inboxZero.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/inbox?limit=10&offset=0",
+		);
+
+		const badTol = await runWithMock(tempDir, [
+			"webhooks",
+			"verify",
+			"--secret",
+			"whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+			"--id",
+			"msg_1",
+			"--timestamp",
+			"1700000000",
+			"--signature",
+			"v1,abc",
+			"--payload",
+			"{}",
+			"--tolerance",
+			"-5",
+			"--json",
+		]);
+		expect(badTol.exitCode).toBe(EXIT_CODES.USAGE);
+	});
 });

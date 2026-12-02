@@ -25,7 +25,7 @@ export function registerApiCommands(program: Command, runtime: CliRuntime): void
 	program
 		.command("api <method> <path>")
 		.description(
-			"Execute a raw authenticated request against any of the 677 Posttu /api/v1/* endpoints",
+			"Execute a raw authenticated request against any of the 673 Posttu /api/v1/* endpoints",
 		)
 		.option("--data <json|@file>", "JSON request body or @path/to/body.json")
 		.option("--query <key=value>", "Repeatable query string parameter", collectRepeatable, [])

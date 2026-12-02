@@ -2,7 +2,7 @@
 
 Command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
 
-Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **677 `/api/v1/*` REST endpoints** via `posttu api`.
+Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **673 `/api/v1/*` REST endpoints** via `posttu api`.
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
@@ -112,7 +112,7 @@ posttu calendar list --start 2026-12-01T00:00:00Z --end 2026-12-31T23:59:59Z --j
 # Unified inbox
 posttu inbox list --limit 25 --unread --json
 posttu inbox reply --item inb_123 --channel ch_ig_1 --platform instagram --text "Appreciate you!"
-posttu inbox dm --channel ch_instagram_1 --to chat_777 --text "Sent you the link!"
+posttu inbox dm --channel ch_instagram_1 --platform instagram --to chat_777 --text "Sent you the link!"
 
 # Social listening
 posttu listening keywords --json
@@ -138,7 +138,7 @@ posttu scrape youtube video --param url=https://www.youtube.com/watch?v=dQw4w9Wg
 posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
 ```
 
-### Raw API Escape Hatch (All 677 `/api/v1/*` Endpoints)
+### Raw API Escape Hatch (All 673 `/api/v1/*` Endpoints)
 
 ```bash
 posttu api POST /api/v1/onlyfans/broadcasts \

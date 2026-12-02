@@ -49,6 +49,18 @@ export function parsePositiveIntegerOption(value: string, optionName: string): n
 	return parsed;
 }
 
+export function parseNonNegativeIntegerOption(value: string, optionName: string): number {
+	const parsed = parseIntegerOption(value, optionName);
+	if (parsed < 0) {
+		throw new CliError(
+			`Option ${optionName} must be a non-negative integer, got ${parsed}.`,
+			EXIT_CODES.USAGE,
+			"INVALID_INTEGER",
+		);
+	}
+	return parsed;
+}
+
 export function parseRawInput(value: string, cwd: string): string {
 	if (!value.startsWith("@")) {
 		return value;
