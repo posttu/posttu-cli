@@ -2,7 +2,7 @@
 
 Command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
 
-Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **673 `/api/v1/*` REST endpoints** via `posttu api`.
+Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **667 `/api/v1/*` REST endpoints** via `posttu api`.
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
@@ -138,7 +138,7 @@ posttu scrape youtube video --param url=https://www.youtube.com/watch?v=dQw4w9Wg
 posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
 ```
 
-### Raw API Escape Hatch (All 673 `/api/v1/*` Endpoints)
+### Raw API Escape Hatch (All 667 `/api/v1/*` Endpoints)
 
 ```bash
 posttu api POST /api/v1/onlyfans/broadcasts \
