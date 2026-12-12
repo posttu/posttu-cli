@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { Command, CommanderError } from "commander";
 import { registerApiCommands } from "./commands/api";
 import { registerAuthCommands } from "./commands/auth";
+import { registerAutomationsCommands } from "./commands/automations";
 import { registerCalendarCommands } from "./commands/calendar";
 import { registerCreatorCommands } from "./commands/creator";
 import { registerInboxCommands } from "./commands/inbox";
@@ -73,6 +74,7 @@ export function createProgram(runtime: CliRuntime): Command {
 	registerCalendarCommands(program, runtime);
 	registerInboxCommands(program, runtime);
 	registerListeningCommands(program, runtime);
+	registerAutomationsCommands(program, runtime);
 	registerWorkflowsCommands(program, runtime);
 	registerCreatorCommands(program, runtime);
 	registerScrapeCommands(program, runtime);
