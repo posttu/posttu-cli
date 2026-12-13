@@ -362,4 +362,109 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		);
 		expect(authErr.exitCode).toBe(EXIT_CODES.AUTH);
 	});
+
+	it("executes OnlyFans message-stats and Fansly media/stats commands", async () => {
+		const ofStats = await runWithResponder(
+			tempDir,
+			["onlyfans", "message-stats", "--channel", "ch_of_1", "--queue", "998877", "--json"],
+			() =>
+				okJson({
+					success: true,
+					data: { id: 998877, sentCount: 1, viewedCount: 1, purchasedCount: 1, purchasesSumm: 12 },
+				}),
+		);
+		expect(ofStats.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(ofStats.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/onlyfans/conversations/message/stats",
+		);
+		expect(ofStats.calls[0]?.body).toEqual({
+			channelId: "ch_of_1",
+			queueId: "998877",
+		});
+
+		const flStats = await runWithResponder(
+			tempDir,
+			[
+				"fansly",
+				"media-stats",
+				"--channel",
+				"ch_fl_1",
+				"--offer",
+				"offer_123",
+				"--source",
+				"-1",
+				"--json",
+			],
+			() => okJson({ success: true, data: { mediaOfferId: "offer_123", media: [] } }),
+		);
+		expect(flStats.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(flStats.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fansly/analytics/media/detail",
+		);
+		expect(flStats.calls[0]?.body).toEqual({
+			channelId: "ch_fl_1",
+			mediaOfferId: "offer_123",
+			source: -1,
+		});
+
+		const flHistory = await runWithResponder(
+			tempDir,
+			[
+				"fansly",
+				"purchase-history",
+				"--channel",
+				"ch_fl_1",
+				"--media",
+				"am_1",
+				"--query",
+				"alice",
+				"--limit",
+				"25",
+				"--json",
+			],
+			() => okJson({ success: true, data: { accountMediaOrderHistory: [] } }),
+		);
+		expect(flHistory.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(flHistory.calls[0]?.url).toBe(
+			"https://posttu.com/api/v1/fansly/media/purchase-history",
+		);
+		expect(flHistory.calls[0]?.body).toEqual({
+			channelId: "ch_fl_1",
+			accountMediaId: "am_1",
+			accountQuery: "alice",
+			limit: 25,
+		});
+
+		const flPermsDry = await runWithResponder(
+			tempDir,
+			[
+				"fansly",
+				"media-permissions",
+				"--channel",
+				"ch_fl_1",
+				"--id",
+				"bundle_1",
+				"--offer-kind",
+				"bundle",
+				"--permissions",
+				"[]",
+				"--dry-run",
+				"--json",
+			],
+			() => okJson({}),
+		);
+		expect(flPermsDry.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(flPermsDry.calls).toHaveLength(0);
+		expect(JSON.parse(flPermsDry.stdout)).toMatchObject({
+			dryRun: true,
+			method: "POST",
+			path: "/api/v1/fansly/media/permissions/update",
+			body: {
+				channelId: "ch_fl_1",
+				id: "bundle_1",
+				offerKind: "bundle",
+				permissions: [],
+			},
+		});
+	});
 });

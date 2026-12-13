@@ -6,12 +6,79 @@ import type {
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import { parseCsvList, parseNumberOption } from "../parsers";
-import type { CliRuntime } from "../types";
+import {
+	parseCsvList,
+	parseIntegerOption,
+	parseJsonInput,
+	parseNumberOption,
+	parsePositiveIntegerOption,
+} from "../parsers";
+import { executeRawApiRequest } from "../raw-http";
+import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
+
+const DEFAULT_TIMEOUT_MS = 30_000;
 
 interface ChannelOnlyOptions {
 	channel: string;
+}
+
+interface OnlyfansMessageStatsOptions {
+	channel: string;
+	queue: string;
+}
+
+interface FanslyMediaIdsOptions {
+	channel: string;
+	ids: string;
+}
+
+interface FanslyMediaOfferLocationOptions {
+	channel: string;
+	location: string;
+	locationType: string;
+}
+
+interface FanslyMediaStatsOptions {
+	channel: string;
+	offer: string;
+	source?: string;
+	after?: string;
+	before?: string;
+}
+
+interface FanslyTopMediaOptions {
+	channel: string;
+	source?: string;
+	after?: string;
+	before?: string;
+	limit?: string;
+	sortBy?: string;
+}
+
+interface FanslyDeletedBroadcastStatsOptions {
+	channel: string;
+	limit?: string;
+	offset?: string;
+	before?: string;
+}
+
+interface FanslyPurchaseHistoryOptions {
+	channel: string;
+	media?: string;
+	bundle?: string;
+	query?: string;
+	accountIds?: string;
+	before?: string;
+	limit?: string;
+}
+
+interface FanslyMediaPermissionsOptions {
+	channel: string;
+	id: string;
+	offerKind?: string;
+	permissions: string;
+	dryRun?: boolean;
 }
 
 interface OnlyfansBroadcastOptions {
@@ -168,6 +235,28 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 			const response = await client.onlyfans.conversationsMessageSend(body);
 			writeOutput(runtime, globals, response);
 		});
+
+	ofCmd
+		.command("message-stats")
+		.description("Get delivery, view, purchase, and reaction statistics for an OnlyFans message")
+		.requiredOption("--channel <id>", "Connected OnlyFans channel ID")
+		.requiredOption("--queue <queueId>", "OnlyFans message queue ID")
+		.action(async (opts: OnlyfansMessageStatsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/onlyfans/conversations/message/stats",
+				body: {
+					channelId: opts.channel,
+					queueId: opts.queue,
+				},
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
 }
 
 function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
@@ -232,6 +321,244 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 			const globals = readGlobals(cmd);
 			const { client } = createClientContext(runtime, globals);
 			const response = await client.fansly.earningsSummary({ channelId: opts.channel });
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("account-media")
+		.description("Fetch Fansly account media items (including permissions and saleStats) by IDs")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.requiredOption("--ids <csv>", "Comma-separated account media IDs")
+		.action(async (opts: FanslyMediaIdsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const ids = parseCsvList(opts.ids);
+			if (ids.length === 0) {
+				throw new CliError("--ids must include at least one ID.", EXIT_CODES.USAGE, "INVALID_IDS");
+			}
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/media/account/get",
+				body: { channelId: opts.channel, ids },
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("media-bundles")
+		.description("Fetch Fansly media bundles (including permissions and saleStats) by IDs")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.requiredOption("--ids <csv>", "Comma-separated media bundle IDs")
+		.action(async (opts: FanslyMediaIdsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const ids = parseCsvList(opts.ids);
+			if (ids.length === 0) {
+				throw new CliError("--ids must include at least one ID.", EXIT_CODES.USAGE, "INVALID_IDS");
+			}
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/media/bundles/get",
+				body: { channelId: opts.channel, ids },
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("media-offers-location")
+		.description("List Fansly media offers associated with a location (message, post, etc.)")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.requiredOption("--location <id>", "Location ID (e.g. message ID or post ID)")
+		.requiredOption("--location-type <type>", "Fansly location type integer")
+		.action(async (opts: FanslyMediaOfferLocationOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const locationType = parseIntegerOption(opts.locationType, "--location-type");
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/media/offers/location",
+				body: {
+					channelId: opts.channel,
+					locationId: opts.location,
+					locationType,
+				},
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("media-stats")
+		.description("Fetch creator per-media view and watch statistics for a Fansly media offer")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.requiredOption("--offer <id>", "Fansly media offer ID")
+		.option("--source <n>", "Traffic source filter (default -1 for all)")
+		.option("--after <ms>", "Start timestamp in epoch milliseconds")
+		.option("--before <ms>", "End timestamp in epoch milliseconds")
+		.action(async (opts: FanslyMediaStatsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const body: Record<string, unknown> = {
+				channelId: opts.channel,
+				mediaOfferId: opts.offer,
+			};
+			if (opts.source !== undefined) body.source = parseIntegerOption(opts.source, "--source");
+			if (opts.after !== undefined) body.after = parseNumberOption(opts.after, "--after");
+			if (opts.before !== undefined) body.before = parseNumberOption(opts.before, "--before");
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/analytics/media/detail",
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("top-media")
+		.description("Fetch top-performing Fansly creator media offers")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.option("--source <n>", "Traffic source filter")
+		.option("--after <ms>", "Start timestamp in epoch milliseconds")
+		.option("--before <ms>", "End timestamp in epoch milliseconds")
+		.option("--limit <n>", "Maximum number of offers to return")
+		.option("--sort-by <field>", "Sort metric field")
+		.action(async (opts: FanslyTopMediaOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const body: Record<string, unknown> = { channelId: opts.channel };
+			if (opts.source !== undefined) body.source = parseIntegerOption(opts.source, "--source");
+			if (opts.after !== undefined) body.after = parseNumberOption(opts.after, "--after");
+			if (opts.before !== undefined) body.before = parseNumberOption(opts.before, "--before");
+			if (opts.limit !== undefined) body.limit = parsePositiveIntegerOption(opts.limit, "--limit");
+			if (opts.sortBy !== undefined) body.sortBy = opts.sortBy;
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/analytics/media/top",
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("deleted-broadcast-stats")
+		.description("Fetch statistics for deleted Fansly broadcast messages")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.option("--limit <n>", "Maximum rows to return")
+		.option("--offset <n>", "Pagination offset")
+		.option("--before <id>", "Cursor ID to paginate before")
+		.action(async (opts: FanslyDeletedBroadcastStatsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const body: Record<string, unknown> = { channelId: opts.channel };
+			if (opts.limit !== undefined) body.limit = parsePositiveIntegerOption(opts.limit, "--limit");
+			if (opts.offset !== undefined) body.offset = parseIntegerOption(opts.offset, "--offset");
+			if (opts.before !== undefined) body.before = opts.before;
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/analytics/broadcast/deleted",
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("purchase-history")
+		.description("Fetch buyer purchase history for a Fansly media item or bundle")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.option("--media <id>", "Account media ID")
+		.option("--bundle <id>", "Account media bundle ID")
+		.option("--query <text>", "Filter buyers by username/display name")
+		.option("--account-ids <csv>", "Comma-separated buyer account IDs to filter by")
+		.option("--before <orderId>", "Cursor order ID to paginate before")
+		.option("--limit <n>", "Maximum orders per page")
+		.action(async (opts: FanslyPurchaseHistoryOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const auth = resolveAuth(runtime, globals);
+			const body: Record<string, unknown> = { channelId: opts.channel };
+			if (opts.media) body.accountMediaId = opts.media;
+			if (opts.bundle) body.accountMediaBundleId = opts.bundle;
+			if (opts.query) body.accountQuery = opts.query;
+			if (opts.accountIds) {
+				const accountIds = parseCsvList(opts.accountIds);
+				if (accountIds.length > 0) body.accountIds = accountIds;
+			}
+			if (opts.before) body.before = opts.before;
+			if (opts.limit !== undefined) body.limit = parsePositiveIntegerOption(opts.limit, "--limit");
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/media/purchase-history",
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
+			writeOutput(runtime, globals, response);
+		});
+
+	fanslyCmd
+		.command("media-permissions")
+		.description("Update Fansly access permissions for an account media item or bundle")
+		.requiredOption("--channel <id>", "Connected Fansly channel ID")
+		.requiredOption("--id <offerId>", "Account media ID or media bundle ID")
+		.requiredOption("--permissions <json>", "JSON array of permission objects (or @file.json)")
+		.option("--offer-kind <kind>", "Target kind: media or bundle", "media")
+		.option("--dry-run", "Preview the permissions payload without updating", false)
+		.action(async (opts: FanslyMediaPermissionsOptions, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const parsedPermissions = parseJsonInput(opts.permissions, runtime.cwd, "--permissions");
+			if (!Array.isArray(parsedPermissions)) {
+				throw new CliError(
+					"Expected a JSON array for --permissions.",
+					EXIT_CODES.USAGE,
+					"INVALID_JSON_ARRAY",
+				);
+			}
+			const offerKind = opts.offerKind === "bundle" ? "bundle" : "media";
+			const body = {
+				channelId: opts.channel,
+				id: opts.id,
+				offerKind,
+				permissions: parsedPermissions,
+			};
+
+			if (opts.dryRun) {
+				const auth = resolveAuth(runtime, globals);
+				writeDryRun(runtime, globals, {
+					dryRun: true,
+					method: "POST",
+					path: "/api/v1/fansly/media/permissions/update",
+					baseUrl: auth.baseUrl,
+					body,
+				});
+				return;
+			}
+
+			const auth = resolveAuth(runtime, globals);
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path: "/api/v1/fansly/media/permissions/update",
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				fetchImpl: runtime.fetch,
+			});
 			writeOutput(runtime, globals, response);
 		});
 }
