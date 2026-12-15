@@ -2,7 +2,7 @@
 
 Command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
 
-Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **667 `/api/v1/*` REST endpoints** via `posttu api`.
+Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **687 `/api/v1/*` REST endpoints** via `posttu api`.
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
@@ -138,7 +138,7 @@ posttu scrape youtube video --param url=https://www.youtube.com/watch?v=dQw4w9Wg
 posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
 ```
 
-### Raw API Escape Hatch (All 667 `/api/v1/*` Endpoints)
+### Raw API Escape Hatch (All 687 `/api/v1/*` Endpoints)
 
 ```bash
 posttu api POST /api/v1/onlyfans/broadcasts \
@@ -203,6 +203,10 @@ posttu webhooks verify \
 - [Posttu TypeScript SDK (`@posttu/sdk`)](https://docs.posttu.com/sdk)
 - [Posttu MCP Server](https://docs.posttu.com/mcp-server)
 - [Posttu Website](https://posttu.com)
+
+## Workspace webhooks
+
+Use `posttu webhooks events|messages|list|get|create|update|delete`. Example: `posttu webhooks create --url https://example.org/hook --events post.publish.success --dry-run --json`. Update supports `--pause`, `--resume`, `--events` and `--description`. Recent payloads require `webhooks:messages`, metadata reads require `webhooks:read` and changes require `webhooks:write`. [Delivery and verification](https://docs.posttu.com/webhooks/subscriptions).
 
 ## License
 

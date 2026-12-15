@@ -1,6 +1,6 @@
 import { Posttu } from "@posttu/sdk";
 
-export const CLI_VERSION = "1.1.0";
+export const CLI_VERSION = "1.2.0";
 export const DEFAULT_BASE_URL = "https://posttu.com";
 
 export const EXIT_CODES = {

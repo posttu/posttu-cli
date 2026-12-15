@@ -42,6 +42,19 @@ describe("mcp config & webhooks verify", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("previews subscriptions and rejects contradictory changes", async () => {
+		const res = await runSimple(tempDir, [
+			"webhooks", "create", "--url", "https://example.org/hook",
+			"--events", "post.publish.success,inbox.comment.created", "--dry-run", "--json",
+		]);
+		expect(res.exitCode).toBe(0);
+		expect(JSON.parse(res.stdout).body.events).toHaveLength(2);
+		const conflict = await runSimple(tempDir, [
+			"webhooks", "update", "ep_1", "--pause", "--resume", "--dry-run",
+		]);
+		expect(conflict.exitCode).toBe(EXIT_CODES.USAGE);
+	});
+
 	it("generates valid MCP configs for every supported client plus TOML format", async () => {
 		for (const client of SUPPORTED_MCP_CLIENTS) {
 			const res = await runSimple(tempDir, ["mcp", "config", "--client", client, "--json"]);
