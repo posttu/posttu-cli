@@ -1,6 +1,7 @@
 import { Posttu } from "@posttu/sdk";
+import packageInfo from "../package.json";
 
-export const CLI_VERSION = "1.2.0";
+export const CLI_VERSION = packageInfo.version;
 export const DEFAULT_BASE_URL = "https://posttu.com";
 
 export const EXIT_CODES = {

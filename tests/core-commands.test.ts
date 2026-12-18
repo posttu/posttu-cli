@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import packageInfo from "../package.json";
 import { EXIT_CODES, runCli, type CliRuntime } from "../src/index";
 
 interface RecordedCall {
@@ -77,6 +78,13 @@ describe("core resource commands", () => {
 
 	afterEach(() => {
 		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("reports the package version without making network calls", async () => {
+		const res = await runWithMock(tempDir, ["--version"]);
+		expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(res.stdout.trim()).toBe(packageInfo.version);
+		expect(res.calls).toHaveLength(0);
 	});
 
 	it("supports --dry-run safely on posts create without making network calls", async () => {
