@@ -96,7 +96,7 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 	postsCmd
 		.command("create")
 		.description("Create, draft, or schedule a post across one or more channels")
-		.requiredOption("--text <text>", "Post caption or body text")
+		.option("--text <text>", "Post caption or body text")
 		.requiredOption("--channels <ids>", "Comma-separated channel IDs (e.g. chn_1,chn_2)")
 		.option("--schedule <iso>", "ISO-8601 timestamp to schedule the post")
 		.option("--now", "Publish immediately instead of scheduling", false)
@@ -126,6 +126,8 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 			}
 
 			const media = opts.media ? parseCsvList(opts.media) : undefined;
+			if (!opts.text?.trim() && !media?.length && !opts.title?.trim())
+				throw new CliError("Provide --text, --title or --media", EXIT_CODES.USAGE, "EMPTY_POST");
 			const shouldPostImmediately = Boolean(opts.now && !opts.draft && !opts.schedule);
 
 			const body: ApiCreatePost = {

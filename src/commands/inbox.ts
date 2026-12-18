@@ -2,11 +2,7 @@ import type { PosttuPaths, SendComment, SendMessage } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import {
-	parseNonNegativeIntegerOption,
-	parseNumberOption,
-	parsePositiveIntegerOption,
-} from "../parsers";
+import { parseNonNegativeIntegerOption, parseNumberOption, parsePositiveIntegerOption } from "../parsers";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -74,7 +70,8 @@ interface InboxReplyOptions {
 interface InboxDmOptions {
 	channel: string;
 	to: string;
-	text: string;
+	text?: string;
+	media?: string;
 	platform?: string;
 	price?: string;
 	recipient?: string;
@@ -112,7 +109,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function findInboxItemMetadata(
 	payload: unknown,
 	itemId: string,
-): { channelId?: string; platform?: string; externalPostId?: string; externalCommentId?: string } | undefined {
+):
+	| { channelId?: string; platform?: string; externalPostId?: string; externalCommentId?: string }
+	| undefined {
 	const searchArrays: unknown[] = [];
 	if (Array.isArray(payload)) {
 		searchArrays.push(payload);
@@ -121,11 +120,7 @@ function findInboxItemMetadata(
 			if (Array.isArray(candidate)) searchArrays.push(candidate);
 		}
 		if (isRecord(payload.data)) {
-			for (const candidate of [
-				payload.data.items,
-				payload.data.conversations,
-				payload.data.comments,
-			]) {
+			for (const candidate of [payload.data.items, payload.data.conversations, payload.data.comments]) {
 				if (Array.isArray(candidate)) searchArrays.push(candidate);
 			}
 		}
@@ -139,8 +134,7 @@ function findInboxItemMetadata(
 				return {
 					channelId: typeof entry.channelId === "string" ? entry.channelId : undefined,
 					platform: typeof entry.platform === "string" ? entry.platform : undefined,
-					externalPostId:
-						typeof entry.externalPostId === "string" ? entry.externalPostId : undefined,
+					externalPostId: typeof entry.externalPostId === "string" ? entry.externalPostId : undefined,
 					externalCommentId:
 						typeof entry.externalCommentId === "string" ? entry.externalCommentId : undefined,
 				};
@@ -255,7 +249,8 @@ export function registerInboxCommands(program: Command, runtime: CliRuntime): vo
 		.description("Send a direct message from the unified inbox")
 		.requiredOption("--channel <id>", "Connected channel ID")
 		.requiredOption("--to <chatId>", "Target conversation/chat ID")
-		.requiredOption("--text <text>", "Direct message text")
+		.option("--text <text>", "Direct message text")
+		.option("--media <ids>", "Comma-separated LIVE upload IDs")
 		.option(
 			"--platform <platform>",
 			"Platform (ONLYFANS, FANSLY, FANVUE, INSTAGRAM, TWITTER, FACEBOOK, MESSENGER, BLUESKY, MASTODON)",
@@ -268,6 +263,13 @@ export function registerInboxCommands(program: Command, runtime: CliRuntime): vo
 			const platform = parseDmPlatform(opts.platform ?? inferPlatformFromChannelId(opts.channel));
 			const price = opts.price !== undefined ? parseNumberOption(opts.price, "--price") : undefined;
 
+			const ids =
+				opts.media
+					?.split(",")
+					.map((s) => s.trim())
+					.filter(Boolean) ?? [];
+			if (!opts.text?.trim() && !ids.length)
+				throw new CliError("Provide --text or --media", EXIT_CODES.USAGE, "EMPTY_MESSAGE");
 			const body: SendMessage = {
 				platform,
 				channelId: opts.channel,
@@ -275,6 +277,9 @@ export function registerInboxCommands(program: Command, runtime: CliRuntime): vo
 				...(opts.recipient ? { recipientId: opts.recipient } : {}),
 				messageData: {
 					message: opts.text,
+					...(ids.length
+						? { media: ids.map((id, order) => ({ item: { id, source: "POSTTU" as const }, order })) }
+						: {}),
 					...(price !== undefined ? { price } : {}),
 				},
 			};

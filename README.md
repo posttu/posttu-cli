@@ -64,7 +64,7 @@ posttu auth logout
 posttu posts create \
   --text "Shipping our v2 creator toolkit today!" \
   --channels chn_twitter_1,chn_linkedin_2 \
-  --schedule "2026-12-10T15:00:00.000Z" \
+  --schedule "$(node -p 'new Date(Date.now() + 86400000).toISOString()')" \
   --media med_banner_01 \
   --dry-run --json
 
@@ -211,3 +211,16 @@ Use `posttu webhooks events|messages|list|get|create|update|delete`. Example: `p
 ## License
 
 MIT © [Posttu](https://posttu.com)
+
+## Upload and use media
+
+```bash
+posttu media upload photo.jpg --type image/jpeg --dry-run
+posttu media upload photo.jpg --type image/jpeg --json
+posttu media status MEDIA_ID
+posttu media finalize MEDIA_ID
+posttu posts create --channels CHANNEL_ID --media MEDIA_ID --draft
+posttu inbox dm --platform ONLYFANS --channel CHANNEL_ID --to CHAT_ID --media MEDIA_ID --dry-run
+```
+
+Upload waits for verification. Use finalize separately only for a previous successful PUT. Upload and post creation need `posts:write`, status needs `posts:read`, and DMs need `inbox:write`. Wait for `LIVE` before sending. Remove the DM dry-run flag only to deliver.

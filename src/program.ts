@@ -8,6 +8,7 @@ import { registerCreatorCommands } from "./commands/creator";
 import { registerInboxCommands } from "./commands/inbox";
 import { registerListeningCommands } from "./commands/listening";
 import { registerMcpCommands } from "./commands/mcp";
+import { registerMediaCommands } from "./commands/media";
 import { registerPostsCommands } from "./commands/posts";
 import { registerScrapeCommands } from "./commands/scrape";
 import { registerWebhooksCommands } from "./commands/webhooks";
@@ -71,6 +72,7 @@ export function createProgram(runtime: CliRuntime): Command {
 
 	registerAuthCommands(program, runtime);
 	registerPostsCommands(program, runtime);
+registerMediaCommands(program,runtime);
 	registerCalendarCommands(program, runtime);
 	registerInboxCommands(program, runtime);
 	registerListeningCommands(program, runtime);
