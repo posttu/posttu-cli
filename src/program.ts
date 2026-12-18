@@ -1,3 +1,4 @@
+import { registerBroadcastCommands } from "./commands/broadcasts";
 import { homedir } from "node:os";
 import { Command, CommanderError } from "commander";
 import { registerApiCommands } from "./commands/api";
@@ -72,7 +73,8 @@ export function createProgram(runtime: CliRuntime): Command {
 
 	registerAuthCommands(program, runtime);
 	registerPostsCommands(program, runtime);
-registerMediaCommands(program,runtime);
+	registerMediaCommands(program,runtime);
+	registerBroadcastCommands(program, runtime);
 	registerCalendarCommands(program, runtime);
 	registerInboxCommands(program, runtime);
 	registerListeningCommands(program, runtime);

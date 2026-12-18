@@ -1,6 +1,6 @@
 import type {
 	FanslySendMessageApiInput,
-	FanvueSendMassMessageApiInput,
+	CreateBroadcast,
 	PosttuPaths,
 } from "@posttu/sdk";
 import type { Command } from "commander";
@@ -87,7 +87,7 @@ interface OnlyfansBroadcastOptions {
 	price?: string;
 	media?: string;
 	preview?: string;
-	lists?: string;
+	lists: string;
 	excludeLists?: string;
 	onlineOnly?: boolean;
 	dryRun?: boolean;
@@ -111,6 +111,7 @@ interface FanslyDmOptions {
 }
 
 interface FanvueBroadcastOptions {
+	lists: string;
 	channel: string;
 	text: string;
 	price?: string;
@@ -153,7 +154,7 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 		.option("--price <usd>", "Optional PPV price in USD (e.g. 15)")
 		.option("--media <ids>", "Comma-separated vault media IDs")
 		.option("--preview <ids>", "Comma-separated free preview media IDs")
-		.option("--lists <ids>", "Comma-separated target fan list IDs or slugs (e.g. fans)")
+		.requiredOption("--lists <ids>", "Comma-separated target fan list IDs or slugs (e.g. fans)")
 		.option("--exclude-lists <ids>", "Comma-separated fan list IDs to exclude")
 		.option("--online-only", "Only deliver to fans currently online", false)
 		.option("--dry-run", "Preview the broadcast payload without sending", false)
@@ -165,25 +166,21 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 			const userLists = opts.lists ? parseCsvList(opts.lists) : undefined;
 			const excludedUserLists = opts.excludeLists ? parseCsvList(opts.excludeLists) : undefined;
 
-			const body: PosttuPaths["POST /api/v1/onlyfans/broadcasts"]["body"] = {
-				channelId: opts.channel,
-				text: opts.text,
-				...(price !== undefined ? { price } : {}),
-				...(mediaIds && mediaIds.length > 0 ? { mediaIds } : {}),
-				...(previewMediaIds && previewMediaIds.length > 0 ? { previewMediaIds } : {}),
-				...(userLists && userLists.length > 0 ? { user_lists: userLists } : {}),
-				...(excludedUserLists && excludedUserLists.length > 0
-					? { excluded_user_lists: excludedUserLists }
-					: {}),
-				...(opts.onlineOnly ? { online_only: true } : {}),
-			};
+			const body: CreateBroadcast = {
+    channelFilters:[{platform:"ONLYFANS",channelId:opts.channel,list:userLists??[],excludeList:excludedUserLists}],
+    message:opts.text,price,
+    media:[...(mediaIds??[]),...(previewMediaIds??[])].map(id=>({item:{id,source:"ONLYFANS",sourceChannelId:opts.channel}})),
+    mediaPreviewIds:previewMediaIds,
+    onlyfans:opts.onlineOnly?{onlineOnly:true}:undefined,
+   };
+   if(!body.media?.length)delete body.media;
 
-			if (opts.dryRun) {
+   if (opts.dryRun) {
 				const auth = resolveAuth(runtime, globals);
 				writeDryRun(runtime, globals, {
 					dryRun: true,
 					method: "POST",
-					path: "/api/v1/onlyfans/broadcasts",
+					path: "/api/v1/broadcasts",
 					baseUrl: auth.baseUrl,
 					body,
 				});
@@ -191,7 +188,7 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 			}
 
 			const { client } = createClientContext(runtime, globals);
-			const response = await client.onlyfans.broadcasts(body);
+			const response = await client.broadcasts.create(body);
 			writeOutput(runtime, globals, response);
 		});
 
@@ -582,29 +579,29 @@ function registerFanvueCommands(program: Command, runtime: CliRuntime): void {
 	fanvueCmd
 		.command("broadcast")
 		.description("Send a Fanvue mass message broadcast")
+		.requiredOption("--lists <ids>", "Comma-separated custom list UUIDs")
 		.requiredOption("--channel <id>", "Connected Fanvue channel ID")
 		.requiredOption("--text <text>", "Broadcast message text")
-		.option("--price <usd>", "Optional PPV price in USD")
-		.option("--media <ids>", "Comma-separated media IDs")
+		.option("--price <cents>", "Fanvue price in integer cents")
+		.option("--media <ids>", "Comma-separated Fanvue vault UUIDs")
 		.option("--dry-run", "Preview the broadcast payload without sending", false)
 		.action(async (opts: FanvueBroadcastOptions, cmd: Command) => {
 			const globals = readGlobals(cmd);
 			const price = opts.price !== undefined ? parseNumberOption(opts.price, "--price") : undefined;
 			const mediaIds = opts.media ? parseCsvList(opts.media) : undefined;
 
-			const body: FanvueSendMassMessageApiInput = {
-				channelId: opts.channel,
-				text: opts.text,
-				...(price !== undefined ? { price } : {}),
-				...(mediaIds && mediaIds.length > 0 ? { mediaIds } : {}),
-			};
+			const body: CreateBroadcast = {
+    channelFilters:[{platform:"FANVUE",channelId:opts.channel,list:parseCsvList(opts.lists)}],
+    message:opts.text,price,
+    media:mediaIds?.map(id=>({item:{id,source:"FANVUE",sourceChannelId:opts.channel}})),
+   };
 
-			if (opts.dryRun) {
+   if (opts.dryRun) {
 				const auth = resolveAuth(runtime, globals);
 				writeDryRun(runtime, globals, {
 					dryRun: true,
 					method: "POST",
-					path: "/api/v1/fanvue/broadcasts/send",
+					path: "/api/v1/broadcasts",
 					baseUrl: auth.baseUrl,
 					body,
 				});
@@ -612,7 +609,7 @@ function registerFanvueCommands(program: Command, runtime: CliRuntime): void {
 			}
 
 			const { client } = createClientContext(runtime, globals);
-			const response = await client.fanvue.broadcastsSend(body);
+			const response = await client.broadcasts.create(body);
 			writeOutput(runtime, globals, response);
 		});
 

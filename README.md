@@ -99,9 +99,22 @@ posttu fansly earnings --channel ch_fansly_123 --json
 
 # Fanvue profile, mass message broadcast, and earnings
 posttu fanvue me --channel ch_fanvue_123
-posttu fanvue broadcast --channel ch_fanvue_123 --text "VIP bundle dropped!" --price 20 --dry-run
+posttu fanvue broadcast --channel ch_fanvue_123 --text "VIP update" --lists 147cafb4-e158-43ca-a557-14c5494192fa --dry-run --json
 posttu fanvue earnings --channel ch_fanvue_123 --json
 ```
+
+### Broadcasts
+
+CLI 2.x uses `POST /api/v1/broadcasts` with `inbox:write`. Choose an explicit audience for every channel. Fanvue prices use cents. OnlyFans prices use dollars. Use `inbox:read` for list and progress. Preview locally before making a live request.
+
+```bash
+posttu broadcasts create --data @broadcast.json --dry-run --json
+posttu broadcasts list --data '{"status":"SCHEDULED"}' --json
+posttu broadcasts progress --id job_123 --scope single --json
+posttu broadcasts cancel --id job_123 --scope single --dry-run --json
+```
+
+For X, Mastodon and Bluesky, use `broadcasts edit` with `--data`, `broadcasts resume` or `broadcasts retry-failed` with the same target flags. Use `--idempotency-key` on writes.
 
 ### Calendar, Unified Inbox, Listening & Workflows
 
@@ -141,8 +154,8 @@ posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch
 ### Raw API Escape Hatch (All 687 `/api/v1/*` Endpoints)
 
 ```bash
-posttu api POST /api/v1/onlyfans/broadcasts \
-  --data '{"channelId":"ch_of_1","text":"Flash sale!","price":9.99,"user_lists":["fans"]}' \
+posttu api POST /api/v1/broadcasts \
+  --data '{"message":"Flash sale!","channelFilters":[{"platform":"ONLYFANS","channelId":"ch_of_1","list":["12345"]}]}' \
   --json
 
 # Load body from a file with @file syntax

@@ -77,6 +77,18 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("previews the canonical payload, scopes actions and forwards idempotency",async()=>{
+ const input={message:"hello",channelFilters:[{platform:"ONLYFANS",channelId:"ch",list:["vip"]}]};
+ const preview=await runWithResponder(tempDir,["broadcasts","create","--data",JSON.stringify(input),"--idempotency-key","key","--dry-run","--json"],()=>okJson({}));
+ expect(preview.exitCode).toBe(EXIT_CODES.SUCCESS);
+ expect(preview.calls).toHaveLength(0);
+ expect(JSON.parse(preview.stdout)).toMatchObject({path:"/api/v1/broadcasts",body:input,headers:{"Idempotency-Key":"key"}});
+ const res=await runWithResponder(tempDir,["broadcasts","retry-failed","--id","job","--scope","single","--idempotency-key","unique","--json"],()=>okJson({success:true}));
+ expect(res.calls[0]).toMatchObject({url:"https://posttu.com/api/v1/broadcasts/retry-failed",headers:{"Idempotency-Key":"unique"},body:{id:"job",scope:"single"}});
+ const invalid=await runWithResponder(tempDir,["broadcasts","cancel","--id","job","--scope","all","--json"],()=>okJson({}));
+ expect(invalid.calls).toHaveLength(0);
+ expect(invalid.exitCode).toBe(EXIT_CODES.USAGE);
+ });
 	it("executes OnlyFans broadcast (live + dry-run), me, and dm", async () => {
 		const dry = await runWithResponder(
 			tempDir,
@@ -106,15 +118,12 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		expect(JSON.parse(dry.stdout)).toMatchObject({
 			dryRun: true,
 			method: "POST",
-			path: "/api/v1/onlyfans/broadcasts",
+			path: "/api/v1/broadcasts",
 			body: {
-				channelId: "ch_of_1",
-				text: "Weekend VIP drop",
-				price: 19.99,
-				mediaIds: ["m1", "m2"],
-				previewMediaIds: ["p1"],
-				user_lists: ["fans", "vip"],
-				online_only: true,
+				channelFilters:[{channelId:"ch_of_1",platform:"ONLYFANS",list:["fans","vip"]}],
+     message:"Weekend VIP drop",price:19.99,mediaPreviewIds:["p1"],
+     media:["m1","m2","p1"].map(id=>({item:{id,source:"ONLYFANS",sourceChannelId:"ch_of_1"}})),
+     onlyfans:{onlineOnly:true},
 			},
 		});
 
@@ -136,12 +145,9 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 			() => okJson({ success: true, broadcastId: "bc_1" }),
 		);
 		expect(live.exitCode).toBe(EXIT_CODES.SUCCESS);
-		expect(live.calls[0]?.url).toBe("https://posttu.com/api/v1/onlyfans/broadcasts");
+		expect(live.calls[0]?.url).toBe("https://posttu.com/api/v1/broadcasts");
 		expect(live.calls[0]?.body).toEqual({
-			channelId: "ch_of_1",
-			text: "Live drop",
-			price: 15,
-			user_lists: ["fans"],
+			channelFilters:[{platform:"ONLYFANS",channelId:"ch_of_1",list:["fans"]}],message:"Live drop",price:15,
 		});
 
 		const dm = await runWithResponder(
@@ -221,6 +227,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				"ch_fv_1",
 				"--text",
 				"New VIP bundle",
+				"--lists","147cafb4-e158-43ca-a557-14c5494192fa",
 				"--price",
 				"20",
 				"--json",
@@ -229,11 +236,10 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		);
 		expect(fanvueBroadcast.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(fanvueBroadcast.calls[0]?.url).toBe(
-			"https://posttu.com/api/v1/fanvue/broadcasts/send",
+			"https://posttu.com/api/v1/broadcasts",
 		);
 		expect(fanvueBroadcast.calls[0]?.body).toEqual({
-			channelId: "ch_fv_1",
-			text: "New VIP bundle",
+			channelFilters:[{platform:"FANVUE",channelId:"ch_fv_1",list:["147cafb4-e158-43ca-a557-14c5494192fa"]}],message:"New VIP bundle",
 			price: 20,
 		});
 
@@ -310,7 +316,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 			[
 				"api",
 				"POST",
-				"/api/v1/onlyfans/broadcasts",
+				"/api/v1/broadcasts",
 				"--data",
 				`@${payloadFile}`,
 				"--query",
@@ -323,7 +329,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		);
 		expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(res.calls[0]?.url).toBe(
-			"https://posttu.com/api/v1/onlyfans/broadcasts?mode=async",
+			"https://posttu.com/api/v1/broadcasts?mode=async",
 		);
 		expect(res.calls[0]?.headers["X-Trace-Id"]).toBe("trace_1");
 		expect(res.calls[0]?.body).toEqual({
