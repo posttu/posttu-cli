@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -78,6 +78,15 @@ describe("core resource commands", () => {
 
 	afterEach(() => {
 		rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("declares 18+ media on the signed upload request", async () => {
+		const file = join(tempDir, "photo.jpg");
+		writeFileSync(file, "bytes");
+		const res = await runWithMock(tempDir, ["media", "upload", file, "--type", "image/jpeg", "--nsfw", "--dry-run", "--json"]);
+		expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(res.calls).toHaveLength(0);
+		expect(JSON.parse(res.stdout)).toMatchObject({ body: { meta: { isNsfw: true } } });
 	});
 
 	it("reports the package version without making network calls", async () => {

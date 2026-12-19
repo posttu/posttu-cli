@@ -242,6 +242,8 @@ MIT © [Posttu](https://posttu.com)
 ```bash
 posttu media upload photo.jpg --type image/jpeg --dry-run
 posttu media upload photo.jpg --type image/jpeg --json
+# Apply the 18+ library tag
+posttu media upload clip.mp4 --type video/mp4 --nsfw --json
 posttu media status MEDIA_ID
 posttu media finalize MEDIA_ID
 posttu posts create --channels CHANNEL_ID --media MEDIA_ID --draft

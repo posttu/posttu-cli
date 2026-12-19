@@ -32,14 +32,16 @@ export function registerMediaCommands(program: Command, runtime: CliRuntime) {
 	media
 		.command("upload <file>")
 		.requiredOption("--type <mime>", "File MIME type")
+		.option("--nsfw", "Mark this file as 18+ in the media library")
 		.option("--dry-run")
-		.action(async (file: string, opts: { type: string; dryRun?: boolean }, cmd: Command) => {
+		.action(async (file: string, opts: { type: string; nsfw?: boolean; dryRun?: boolean }, cmd: Command) => {
 			const globals = readGlobals(cmd);
 			const input = {
 				filename: basename(file),
 				extension: extname(file).slice(1),
 				contentType: opts.type,
 				sessionId: randomUUID(),
+				...(opts.nsfw ? { meta: { isNsfw: true } } : {}),
 			};
 			const bytes = (await stat(file)).size;
 			if (opts.dryRun)
