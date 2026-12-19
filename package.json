@@ -1,6 +1,6 @@
 {
   "name": "@posttu/cli",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Command-line interface for the Posttu API — schedule social posts, automate OnlyFans/Fansly/Fanvue broadcasts & DMs, scrape 27+ platforms, verify Svix webhooks, and configure MCP for AI agents.",
   "license": "MIT",
   "author": "Posttu <support@posttu.com>",
@@ -58,7 +58,7 @@
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
-    "@posttu/sdk": "^2.0.0",
+    "@posttu/sdk": "^2.1.0",
     "commander": "^13.1.0"
   },
   "devDependencies": {

@@ -2,7 +2,7 @@
 
 Command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
 
-Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any of the **687 `/api/v1/*` REST endpoints** via `posttu api`.
+Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any `/api/v1/*` REST endpoint via `posttu api`.
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
@@ -151,7 +151,19 @@ posttu scrape youtube video --param url=https://www.youtube.com/watch?v=dQw4w9Wg
 posttu scrape youtube video-transcript --param url=https://www.youtube.com/watch?v=dQw4w9WgXcQ --json
 ```
 
-### Raw API Escape Hatch (All 687 `/api/v1/*` Endpoints)
+### RedGifs clips and publishing status
+
+```bash
+posttu redgifs posts list --channel redgifs_abc123 --order best --limit 10 --json
+posttu redgifs posts list --channel redgifs_abc123 --order best --limit 10 --cursor 2 --json
+posttu posts get post_abc123 --json
+```
+
+Use `--type g` for GIFs or `--type i` for images. Add `--dry-run` to preview a list request. Check `data.posts[].failureReason` on a Posttu post to see why the last publish attempt failed.
+
+Use `new` (default) or `recent` for latest, `old` or `oldest` for oldest first, `best` for the Views ranking, and `trending` for trending clips. Pass `data.nextCursor` with the same order, type and limit for the next page. Deduplicate trending clips by ID across pages.
+
+### Raw API Escape Hatch (`posttu api`)
 
 ```bash
 posttu api POST /api/v1/broadcasts \

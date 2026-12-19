@@ -11,6 +11,7 @@ import { registerListeningCommands } from "./commands/listening";
 import { registerMcpCommands } from "./commands/mcp";
 import { registerMediaCommands } from "./commands/media";
 import { registerPostsCommands } from "./commands/posts";
+import { registerRedgifsCommands } from "./commands/redgifs";
 import { registerScrapeCommands } from "./commands/scrape";
 import { registerWebhooksCommands } from "./commands/webhooks";
 import { registerWorkflowsCommands } from "./commands/workflows";
@@ -81,6 +82,7 @@ export function createProgram(runtime: CliRuntime): Command {
 	registerAutomationsCommands(program, runtime);
 	registerWorkflowsCommands(program, runtime);
 	registerCreatorCommands(program, runtime);
+	registerRedgifsCommands(program, runtime);
 	registerScrapeCommands(program, runtime);
 	registerApiCommands(program, runtime);
 	registerMcpCommands(program, runtime);

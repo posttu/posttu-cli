@@ -77,6 +77,39 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	const listClips = ["redgifs", "posts", "list", "--channel", "redgifs_abc", "--json"];
+
+	it("lists RedGifs clips with all supported orders and paging options", async (): Promise<void> => {
+		const result = { success: true, status: 200, data: { posts: [], nextCursor: "3" } };
+		for (const order of ["new", "old", "recent", "best", "trending", "oldest"]) {
+			const res = await runWithResponder(
+				tempDir,
+				[...listClips, "--order", order, "--limit", "5", "--cursor", "2", "--type", "i"],
+				(): Response => okJson(result),
+			);
+			expect(res.exitCode).toBe(EXIT_CODES.SUCCESS);
+			expect(res.calls).toHaveLength(1);
+			expect(res.calls[0]).toMatchObject({
+				url: "https://posttu.com/api/v1/redgifs/posts/list",
+				method: "POST",
+				body: { channelId: "redgifs_abc", type: "i", order, limit: 5, cursor: "2" },
+			});
+			expect(JSON.parse(res.stdout)).toEqual(result);
+		}
+	});
+
+	it("previews RedGifs defaults and rejects malformed options before making requests", async (): Promise<void> => {
+		const preview = await runWithResponder(tempDir, [...listClips, "--dry-run"], (): Response => okJson({}));
+		expect(preview.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(preview.calls).toHaveLength(0);
+		expect(JSON.parse(preview.stdout).body).toEqual({ channelId: "redgifs_abc" });
+		for (const flags of [["--order", "bogus"], ["--type", "image"], ["--cursor", "0"], ["--limit", "1.2"], ["--cursor", "9007199254740992"]]) {
+			const res = await runWithResponder(tempDir, [...listClips, ...flags], (): Response => okJson({}));
+			expect(res.exitCode).toBe(EXIT_CODES.USAGE);
+			expect(res.calls).toHaveLength(0);
+		}
+	});
+
 	it("previews the canonical payload, scopes actions and forwards idempotency",async()=>{
  const input={message:"hello",channelFilters:[{platform:"ONLYFANS",channelId:"ch",list:["vip"]}]};
  const preview=await runWithResponder(tempDir,["broadcasts","create","--data",JSON.stringify(input),"--idempotency-key","key","--dry-run","--json"],()=>okJson({}));
