@@ -167,13 +167,12 @@ describe("core resource commands", () => {
 			{
 				data: [
 					{ id: "p1", postStatus: "SCHEDULED" },
-					{ id: "p2", postStatus: "DRAFT" },
 				],
 				hasMore: false,
 			},
 		);
 		expect(listed.exitCode).toBe(EXIT_CODES.SUCCESS);
-		expect(listed.calls[0]?.body).toEqual({ limit: 10 });
+		expect(listed.calls[0]?.body).toEqual({ limit: 10, statuses: ["SCHEDULED"] });
 		const listedJson = JSON.parse(listed.stdout) as { data: Array<{ id: string }> };
 		expect(listedJson.data).toEqual([{ id: "p1", postStatus: "SCHEDULED" }]);
 
@@ -353,6 +352,45 @@ describe("core resource commands", () => {
 		expect(wfRuns.calls[0]?.url).toBe(
 			"https://posttu.com/api/v1/workflow/wf_99/runs?limit=5&status=COMPLETED",
 		);
+	});
+
+	it("checks the requested destination and preserves JSON outcome and status link", async () => {
+		const checked = await runWithMock(tempDir, ["posts", "get", "p2", "--wait", "--timeout", "1000", "--json"], {
+			data: { posts: [
+				{ id: "p1", publishing: { phase: "published" } },
+				{ id: "p2", publishing: { phase: "handed_off", nextAction: "finish_in_app" } },
+			] },
+		});
+		expect(checked.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(JSON.parse(checked.stdout)).toMatchObject({ id: "p2", outcome: "stopped", statusUrl: "https://posttu.com/api/v1/posts/p2" });
+		expect(checked.calls).toHaveLength(1);
+	});
+
+	it("sends one create and checks every returned ID without replaying writes", async () => {
+		const run = await runWithMock(tempDir, ["posts", "create", "--channels", "x,y", "--text", "demo", "--now", "--wait", "--json"], {
+			success: true, data: ["p1", "p2"],
+		});
+		expect(run.exitCode).toBe(0);
+		expect(run.calls.map((c) => c.method)).toEqual(["POST", "GET", "GET"]);
+		expect(JSON.parse(run.stdout).results.map((item: { outcome: string }) => item.outcome)).toEqual(["unconfirmed", "unconfirmed"]);
+	});
+
+	it("passes reconciliation filters through and previews guarded changes offline", async () => {
+		const since = "2030-01-01T10:00:00Z";
+		const list = await runWithMock(tempDir, ["posts", "list", "--phase", "delayed", "--ids", "p1,p2", "--updated-since", since, "--json"]);
+		expect(list.calls[0]?.body).toEqual({ phase: "delayed", ids: ["p1", "p2"], updatedSince: since });
+		const review = await runWithMock(tempDir, ["posts", "draft", "p1", "--confirmed-not-published", "--revision", "7", "--dry-run", "--json"]);
+		expect(review.calls).toHaveLength(0);
+		expect(JSON.parse(review.stdout).body).toEqual({ postId: "p1", isMultiPost: false, expectedRevision: 7, confirmedNotPublished: true });
+		const stale = await runWithMock(tempDir, ["posts", "draft", "p1", "--confirmed-not-published", "--json"]);
+		expect(stale.exitCode).not.toBe(0);
+		expect(stale.calls).toHaveLength(0);
+		const stop = await runWithMock(tempDir, ["posts", "draft", "p1", "--revision", "0", "--dry-run", "--json"]);
+		expect(stop.calls).toHaveLength(0);
+		expect(JSON.parse(stop.stdout).body).toEqual({ postId:"p1", isMultiPost:false, expectedRevision:0 });
+		const preview = await runWithMock(tempDir, ["posts", "create", "--channels", "x", "--text", "demo", "--wait", "--deadline", since, "--idempotency-key", "intent-1", "--dry-run", "--json"]);
+		expect(preview.calls).toHaveLength(0);
+		expect(JSON.parse(preview.stdout)).toMatchObject({ headers: { "Idempotency-Key": "intent-1" }, body:{ postDetails:{ base:{ publishDeadline: since } } } });
 	});
 
 	it("explicitly sends shouldPostImmediately: false for --schedule and rejects conflicting --now flags", async () => {

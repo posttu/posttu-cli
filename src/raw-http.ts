@@ -77,6 +77,7 @@ export async function executeRawApiRequest(options: RawApiRequestOptions): Promi
 	if (hasBody && !Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) {
 		headers["Content-Type"] = "application/json";
 	}
+	const maxRetries = options.method !== "GET" && url.pathname.startsWith("/api/v1/posts/") ? 0 : DEFAULT_MAX_RETRIES;
 	const serializedBody = hasBody ? JSON.stringify(options.body) : undefined;
 
 	for (let attempt = 0; ; attempt++) {
@@ -98,7 +99,7 @@ export async function executeRawApiRequest(options: RawApiRequestOptions): Promi
 			});
 		} catch (error: unknown) {
 			if (timer) clearTimeout(timer);
-			if (attempt < DEFAULT_MAX_RETRIES) {
+			if (attempt < maxRetries) {
 				await new Promise((resolveDelay) => setTimeout(resolveDelay, 250 * 2 ** attempt));
 				continue;
 			}
@@ -119,7 +120,7 @@ export async function executeRawApiRequest(options: RawApiRequestOptions): Promi
 			}
 		}
 
-		if (RETRYABLE_STATUS_CODES.has(response.status) && attempt < DEFAULT_MAX_RETRIES) {
+		if (RETRYABLE_STATUS_CODES.has(response.status) && attempt < maxRetries) {
 			const delayMs =
 				response.status === 429 && retryAfterMs !== undefined
 					? retryAfterMs

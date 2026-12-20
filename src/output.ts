@@ -109,6 +109,10 @@ export function handleCliError(
 			const parts = [
 				`Error (${error.status} ${error.method} ${error.endpoint}): ${error.message}`,
 			];
+			if (error.status === 502 && error.endpoint.startsWith("/api/v1/posts/") && isRecord(error.details)) {
+				const ids = Array.isArray(error.details.data) ? error.details.data.filter((item) => typeof item === "string") : [];
+				if (ids.length) parts.push(`Check existing targets before sending again. Run posttu posts list --ids ${ids.join(",")}`);
+			}
 			if (error.code) parts.push(`Code: ${error.code}`);
 			if (error.requestId) parts.push(`Request ID: ${error.requestId}`);
 			if (error.retryAfterMs !== undefined) {

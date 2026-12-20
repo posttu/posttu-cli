@@ -371,6 +371,14 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 			price: 9,
 		});
 
+		const dispatch = await runWithResponder(
+			tempDir, ["api", "POST", "/api/v1/posts/create", "--json"],
+			() => Response.json({ data: ["p1"], outcomes:[{ id: "p1", accepted: false }] }, {status:502}),
+		);
+		expect(dispatch.calls).toHaveLength(1);
+		expect(dispatch.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(dispatch.stderr).error.details.outcomes).toEqual([{ id:"p1",accepted:false }]);
+
 		const apiErr = await runWithResponder(
 			tempDir,
 			["api", "GET", "/api/v1/posts/missing", "--json"],

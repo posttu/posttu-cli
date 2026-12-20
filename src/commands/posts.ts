@@ -1,13 +1,16 @@
-import type { ApiCreatePost, ApprovePost, ListPostsQuery, RejectPost } from "@posttu/sdk";
+import { PosttuApiError, type ApiCreatePost, type ApprovePost, type ListPostsQuery, type RejectPost, type PublishingSummary, type PublishWaitResult } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import { parseCsvList, parsePositiveIntegerOption } from "../parsers";
+import { parseCsvList, parseIntegerOption, parsePositiveIntegerOption } from "../parsers";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
 interface PostsListOptions {
 	status?: string;
+	phase?: ListPostsQuery["phase"];
+	ids?: string;
+	updatedSince?: string;
 	limit?: string;
 	from?: string;
 	to?: string;
@@ -24,6 +27,9 @@ interface PostsCreateOptions {
 	title?: string;
 	nsfw?: boolean;
 	autoShift?: boolean;
+	wait?: boolean;
+	deadline?: string;
+	idempotencyKey?: string;
 	dryRun?: boolean;
 }
 
@@ -43,8 +49,25 @@ interface PostsRejectOptions {
 	dryRun?: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
+function describePublishing(id: string, state?: PublishingSummary): string {
+	if (!state) return `${id} — Check publication with posttu posts get ${id}`;
+	return [
+		id,
+		state.phase.replaceAll("_", " "),
+		state.reason?.message,
+		state.nextAttemptAt && `Next attempt ${state.nextAttemptAt}`,
+		state.nextAction !== "none" && `Next action ${state.nextAction.replaceAll("_", " ")}`,
+	].filter(Boolean).join(" · ");
+}
+
+function describeWait(result: PublishWaitResult): string {
+	return `${describePublishing(result.id, result.post?.publishing)} · ${result.outcome} · ${result.statusUrl}`;
+}
+
+function validateWait(timeout?: number): void {
+	if (timeout !== undefined && timeout > 2_147_483_647) {
+		throw new CliError("Timeout exceeds 2147483647 ms.", EXIT_CODES.USAGE, "INVALID_TIMEOUT");
+	}
 }
 
 export function registerPostsCommands(program: Command, runtime: CliRuntime): void {
@@ -56,6 +79,9 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 		.command("list")
 		.description("List scheduled, draft, published, or pending posts")
 		.option("--status <statuses>", "Filter by post status (comma-separated, e.g. SCHEDULED,DRAFT)")
+		.option("--phase <phase>", "Filter by publishing phase, including delayed and retry_scheduled")
+		.option("--ids <ids>", "Read up to 100 comma-separated post IDs")
+		.option("--updated-since <iso>", "Read changes in update order, starting at this instant")
 		.option("--limit <n>", "Maximum number of posts to return")
 		.option("--from <iso>", "Start date/time filter (ISO-8601)")
 		.option("--to <iso>", "End date/time filter (ISO-8601)")
@@ -72,25 +98,16 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 			if (opts.to) query.to = opts.to;
 			if (opts.cursor) query.cursor = opts.cursor;
 
-			const response = await client.posts.list(query);
-
-			if (opts.status && isRecord(response) && Array.isArray(response.data)) {
-				const allowed = new Set(parseCsvList(opts.status).map((s) => s.toUpperCase()));
-				const filtered = response.data.filter((item: unknown) => {
-					if (!isRecord(item)) return false;
-					const statusVal =
-						typeof item.postStatus === "string"
-							? item.postStatus
-							: typeof item.status === "string"
-								? item.status
-								: "";
-					return allowed.has(statusVal.toUpperCase());
-				});
-				writeOutput(runtime, globals, { ...response, data: filtered });
-				return;
+			if (opts.phase) query.phase = opts.phase;
+			if (opts.updatedSince) query.updatedSince = opts.updatedSince;
+			if (opts.ids !== undefined) query.ids = parseCsvList(opts.ids);
+			if (opts.status !== undefined) {
+				query.statuses = parseCsvList(opts.status).map((s) => s.toUpperCase()) as ListPostsQuery["statuses"];
 			}
-
-			writeOutput(runtime, globals, response);
+			const response = await client.posts.list(query);
+			const lines = response.data?.map((post) => describePublishing(post.id, post.publishing));
+			if (response.cursor) lines?.push(`Next cursor ${response.cursor}`);
+			writeOutput(runtime, globals, response, lines?.join("\n") || "No matching posts.");
 		});
 
 	postsCmd
@@ -99,6 +116,9 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 		.option("--text <text>", "Post caption or body text")
 		.requiredOption("--channels <ids>", "Comma-separated channel IDs (e.g. chn_1,chn_2)")
 		.option("--schedule <iso>", "ISO-8601 timestamp to schedule the post")
+		.option("--wait", "Check every post until publication, intervention or --timeout (ms)")
+		.option("--deadline <iso>", "Stop new publishing attempts after this ISO-8601 time")
+		.option("--idempotency-key <key>", "Use one stable key per intended create")
 		.option("--now", "Publish immediately instead of scheduling", false)
 		.option("--draft", "Save post as a draft", false)
 		.option("--media <ids>", "Comma-separated media IDs (e.g. med_1,med_2)")
@@ -108,6 +128,8 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 		.option("--dry-run", "Preview the API payload without sending a request", false)
 		.action(async (opts: PostsCreateOptions, cmd: Command) => {
 			const globals = readGlobals(cmd);
+			if (opts.wait) validateWait(globals.timeout);
+			const headers = opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined;
 			const channels = parseCsvList(opts.channels ?? "");
 			if (channels.length === 0) {
 				throw new CliError(
@@ -138,6 +160,7 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 						...(media && media.length > 0 ? { media } : {}),
 						...(opts.schedule ? { timestamp: opts.schedule } : {}),
 						shouldPostImmediately,
+						...(opts.deadline ? { publishDeadline: opts.deadline } : {}),
 						...(opts.nsfw ? { isNsfw: true } : {}),
 					},
 					channels,
@@ -152,6 +175,7 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 					dryRun: true,
 					method: "POST",
 					path: "/api/v1/posts/create",
+					...(headers ? { headers } : {}),
 					baseUrl: auth.baseUrl,
 					body,
 				});
@@ -159,18 +183,78 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 			}
 
 			const { client } = createClientContext(runtime, globals);
-			const response = await client.posts.create(body);
-			writeOutput(runtime, globals, response);
+			const response = await client.posts.create(body, { headers });
+			if (!response.data?.length) {
+				writeOutput(runtime, globals, response, "No post IDs returned. Verify the submission before sending again.");
+				return;
+			}
+			if (!opts.wait) {
+				const lines = response.data.map((id) => describePublishing(id, response.receipts?.find((r) => r.id === id)?.publishing));
+				writeOutput(runtime, globals, response, lines.join("\n"));
+				return;
+			}
+			const checks = await Promise.allSettled(response.data.map((id) =>
+				client.posts.waitForPublish(id, { timeoutMs: globals.timeout }),
+			));
+			const results = checks.map((check, index) => check.status === "fulfilled"
+				? check.value
+				: { id: response.data[index], outcome: "unconfirmed" });
+			const failed = checks.find((check) => check.status === "rejected");
+			if (failed?.status === "rejected") {
+				const authError = failed.reason instanceof PosttuApiError && [401, 403].includes(failed.reason.status);
+				throw new CliError(
+					`Created ${response.data.join(", ")}. Check existing IDs with posts:read before posting again.`,
+					authError ? EXIT_CODES.AUTH : EXIT_CODES.ERROR, "POST_READ_FAILED", { ...response, results },
+				);
+			}
+			writeOutput(runtime, globals, { ...response, results }, checks.map((check) =>
+				check.status === "fulfilled" ? describeWait(check.value) : "Unconfirmed",
+			).join("\n"));
 		});
 
 	postsCmd
 		.command("get <id>")
-		.description("Fetch a single post by ID")
-		.action(async (id: string, _opts: Record<string, unknown>, cmd: Command) => {
+		.description("Fetch a post and related destinations by ID")
+		.option("--wait", "Wait for a result or action, bounded by --timeout (ms)")
+		.action(async (id: string, opts: { wait?: boolean }, cmd: Command) => {
 			const globals = readGlobals(cmd);
 			const { client } = createClientContext(runtime, globals);
+			if (opts.wait) {
+				validateWait(globals.timeout);
+				const result = await client.posts.waitForPublish(id, { timeoutMs: globals.timeout });
+				writeOutput(runtime, globals, result, describeWait(result));
+				return;
+			}
 			const response = await client.posts.get(id);
-			writeOutput(runtime, globals, response);
+			const target = response.data?.posts?.find((post) => post.id === id);
+			writeOutput(runtime, globals, response, describePublishing(id, target?.publishing));
+		});
+
+	postsCmd
+		.command("draft <id>")
+		.description("Move one eligible post to draft to stop pending attempts")
+		.option("--revision <n>", "Require the current publishing revision")
+		.option("--confirmed-not-published", "I checked the destination and the post is absent. Requires --revision.")
+		.option("--dry-run", "Preview the change without submitting it")
+		.action(async (id: string, opts: { revision?: string; confirmedNotPublished?: boolean; dryRun?: boolean }, cmd: Command) => {
+			const globals = readGlobals(cmd);
+			const expectedRevision = opts.revision === undefined ? undefined : parseIntegerOption(opts.revision, "--revision");
+			if (expectedRevision !== undefined && expectedRevision < 0) {
+				throw new CliError("Revision must be nonnegative.", EXIT_CODES.USAGE, "INVALID_REVISION");
+			}
+			if (opts.confirmedNotPublished && expectedRevision === undefined) {
+				throw new CliError("Check the post and supply --revision before recovery.", EXIT_CODES.USAGE, "INVALID_REVISION");
+			}
+			const body = { postId: id, isMultiPost: false, expectedRevision, confirmedNotPublished: opts.confirmedNotPublished };
+			if (opts.dryRun) {
+				writeDryRun(runtime, globals, {
+					dryRun: true, method: "PATCH", path: "/api/v1/posts/draft",
+					baseUrl: resolveAuth(runtime, globals).baseUrl, body,
+				});
+				return;
+			}
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.posts.draft(body, { maxRetries: 0 }));
 		});
 
 	postsCmd

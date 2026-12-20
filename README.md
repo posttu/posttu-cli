@@ -251,3 +251,19 @@ posttu inbox dm --platform ONLYFANS --channel CHANNEL_ID --to CHAT_ID --media ME
 ```
 
 Upload waits for verification. Use finalize separately only for a previous successful PUT. Upload and post creation need `posts:write`, status needs `posts:read`, and DMs need `inbox:write`. Wait for `LIVE` before sending. Remove the DM dry-run flag only to deliver.
+
+### Follow publishing progress
+
+```bash
+posttu posts create --channels ch_123 --text "Launch" --now --wait --timeout 120000 --idempotency-key "$SUBMISSION_KEY" --deadline 2030-04-01T20:00:00Z --dry-run --json
+posttu posts get post_123 --wait --timeout 120000 --json
+posttu posts list --phase delayed --updated-since 2030-04-01T00:00:00Z --json
+posttu posts list --ids post_123,post_456 --limit 100 --json
+posttu posts draft post_123 --revision 4 --dry-run --json
+# Only after checking the platform and confirming the post is missing
+posttu posts draft post_123 --revision 4 --confirmed-not-published --dry-run --json
+```
+
+Use `--now` for immediate submission. Without it, the CLI sends `shouldPostImmediately: false` explicitly. Omitting timing in a REST request can default to immediate submission. Create and draft require `posts:write`. Use `posts:read` for list, get and verification. The CLI applies `--phase` and `--status` on the server before pagination.
+
+With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 502, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
