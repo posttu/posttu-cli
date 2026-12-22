@@ -323,6 +323,13 @@ describe("core resource commands", () => {
 			"https://posttu.com/api/v1/inbox/listening/analytics?days=30",
 		);
 
+		for (const status of ["started", "queued"]) {
+			const receipt = { success: true, data: { runId: "run_1", status } };
+			const accepted = await runWithMock(tempDir, ["workflows", "trigger", "wf_99", "--json"], receipt);
+			expect(accepted.exitCode).toBe(EXIT_CODES.SUCCESS);
+			expect(JSON.parse(accepted.stdout)).toEqual(receipt);
+		}
+
 		const wfTrigger = await runWithMock(tempDir, [
 			"workflows",
 			"trigger",

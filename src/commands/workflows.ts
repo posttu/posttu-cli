@@ -82,7 +82,7 @@ export function registerWorkflowsCommands(program: Command, runtime: CliRuntime)
 
 	workflowsCmd
 		.command("trigger <id>")
-		.description("Trigger a workflow run with an optional JSON payload")
+		.description("Run live draft actions. Use --dry-run to preview. Check data.runId for completion.")
 		.option("--data <json|@file>", "Trigger payload JSON string or @path/to/payload.json")
 		.option("--dry-run", "Preview the trigger request without running the workflow", false)
 		.action(async (id: string, opts: WorkflowsTriggerOptions, cmd: Command) => {
