@@ -35,14 +35,16 @@ export function registerAutomationsCommands(
 	cmdGroup
 		.command("templates")
 		.description("List ready-made Simple Automation templates")
-		.option("--platforms <csv>", "Filter by comma-separated platforms (e.g. INSTAGRAM,FACEBOOK)")
+		.option("--platforms <csv>", "Match any platform (CSV). Use TWITTER for X. TWITTER, INSTAGRAM, REDDIT, ONLYFANS, FANSLY, TIKTOK, REDGIFS, YOUTUBE, SNAPCHAT, BLUESKY, THREADS, LINKEDIN, FACEBOOK, PINTEREST, MESSENGER, SLACK, TELEGRAM, DISCORD, GOOGLE_BUSINESS, MASTODON, FANVUE, HACKERNEWS, SUBSTACK")
 		.option(
 			"--category <category>",
 			"Filter by category (auto_plug, comment_to_dm, auto_repost, auto_repurpose, auto_moderate, auto_cleanup)",
 		)
+		.option("--triggers <csv>", "Match any trigger (CSV). rss, post_metrics, new_comment, new_mention, new_dm, post_published, channel_metrics, post_failed, onlyfans.subscriptions.new, onlyfans.subscriptions.renewed, onlyfans.messages.ppv.unlocked")
+		.option("--dry-run", "Show the request without contacting Posttu")
 		.action(
 			async (
-				opts: { platforms?: string; category?: string },
+				opts: { platforms?: string; category?: string; triggers?: string; dryRun?: boolean },
 				cmd: Command,
 			) => {
 				const globals = readGlobals(cmd);
@@ -50,6 +52,13 @@ export function registerAutomationsCommands(
 				const query: Record<string, string> = {};
 				if (opts.platforms) query.platforms = opts.platforms;
 				if (opts.category) query.category = opts.category;
+				if (opts.triggers) query.triggers = opts.triggers;
+				if (opts.dryRun) {
+					writeDryRun(runtime, globals, {
+						dryRun: true, method: "GET", path: "/api/v1/automations/templates", baseUrl: auth.baseUrl, query,
+					});
+					return;
+				}
 
 				const response = await executeRawApiRequest({
 					auth,

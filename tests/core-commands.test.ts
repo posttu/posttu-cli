@@ -80,6 +80,19 @@ describe("core resource commands", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("lists templates with combined filters and previews the same query offline", async (): Promise<void> => {
+		const args = ["automations", "templates", "--platforms", "BLUESKY,MASTODON", "--category", "comment_to_dm", "--triggers", "new_dm,new_comment", "--json"];
+		const preview = await runWithMock(tempDir, [...args, "--dry-run"]);
+		expect(preview.calls).toHaveLength(0);
+		const result = await runWithMock(tempDir, args);
+		expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+		const url = new URL(result.calls[0]!.url);
+		expect(url.pathname).toBe("/api/v1/automations/templates");
+		const query = { platforms: "BLUESKY,MASTODON", category: "comment_to_dm", triggers: "new_dm,new_comment" };
+		expect(Object.fromEntries(url.searchParams)).toEqual(query);
+		expect(JSON.parse(preview.stdout).query).toEqual(query);
+	});
+
 	it("declares 18+ media on the signed upload request", async () => {
 		const file = join(tempDir, "photo.jpg");
 		writeFileSync(file, "bytes");

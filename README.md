@@ -116,6 +116,16 @@ posttu broadcasts cancel --id job_123 --scope single --dry-run --json
 
 For X, Mastodon and Bluesky, use `broadcasts edit` with `--data`, `broadcasts resume` or `broadcasts retry-failed` with the same target flags. Use `--idempotency-key` on writes.
 
+### Find automation templates
+
+Use `posttu automations templates --help` to see every [platform, category and trigger](https://docs.posttu.com/api-reference/automations/list-templates). With `workflows:read`, omit filters to retrieve the available IDs. Each comma-separated list matches any value. Supplying multiple filters narrows the results.
+
+```bash
+posttu automations templates --json
+posttu automations templates --platforms BLUESKY,MASTODON --category comment_to_dm --triggers new_dm --json
+posttu automations templates --triggers rss --platforms TWITTER --dry-run --json
+```
+
 ### Calendar, Unified Inbox, Listening & Workflows
 
 ```bash
