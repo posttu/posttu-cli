@@ -77,6 +77,28 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("routes fan reads and monitor management with typed arguments", async (): Promise<void> => {
+		for (const [args, method, path, body] of [
+			["fanvue fans-insights --channel ch --creator owner --user fan", "POST", "fanvue/fans/insights", { channelId: "ch", creatorUserUuid: "owner", userUuid: "fan" }],
+			["onlyfans fans-blocked --channel ch --offset 0", "POST", "onlyfans/fans/blocked", { channelId: "ch", offset: 0 }],
+			["onlyfans fans-restricted --channel ch --limit 5", "POST", "onlyfans/fans/restricted", { channelId: "ch", limit: 5 }],
+			["listening get kw", "GET", "inbox/listening/keywords/kw", undefined],
+			["listening update kw --pause", "PATCH", "inbox/listening/keywords/kw", { isActive: false }],
+			["listening delete kw", "DELETE", "inbox/listening/keywords/kw", undefined],
+			["workflows webhook wf", "GET", "workflow/wf/webhook", undefined],
+		] as const) {
+			const res = await runWithResponder(tempDir, [...args.split(" "), "--json"], (): Response => okJson({ success: true }));
+			expect(res.exitCode, res.stderr).toBe(EXIT_CODES.SUCCESS);
+			expect(res.calls).toHaveLength(1);
+			expect(res.calls[0]).toMatchObject({ method, url: "https://posttu.com/api/v1/" + path, body });
+			if (method === "PATCH" || method === "DELETE") {
+				const preview = await runWithResponder(tempDir, [...args.split(" "), "--json", "--dry-run"], (): Response => okJson({}));
+				expect(preview.calls).toHaveLength(0);
+				expect(JSON.parse(preview.stdout)).toMatchObject({ method, dryRun: true });
+			}
+		}
+	});
+
 	const listClips = ["redgifs", "posts", "list", "--channel", "redgifs_abc", "--json"];
 
 	it("lists RedGifs clips with all supported orders and paging options", async (): Promise<void> => {

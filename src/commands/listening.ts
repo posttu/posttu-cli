@@ -1,4 +1,4 @@
-import type { CreateKeywordInput, PosttuPaths } from "@posttu/sdk";
+import type { CreateKeywordInput, UpdateKeywordInput, PosttuPaths } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
@@ -76,6 +76,69 @@ export function registerListeningCommands(program: Command, runtime: CliRuntime)
 			const { client } = createClientContext(runtime, globals);
 			const response = await client.listening.listKeywords();
 			writeOutput(runtime, globals, response);
+		});
+
+	listeningCmd
+		.command("get <id>")
+		.description("Inspect a tracked keyword")
+		.action(async (id: string, _opts: Record<string, unknown>, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.listening.getKeyword(id));
+		});
+
+	listeningCmd
+		.command("update <id>")
+		.description("Edit or pause a tracked keyword")
+		.option("--keyword <query>", "New search query")
+		.option("--name <label>", "New display name")
+		.option("--platforms <list>", "Comma-separated platforms")
+		.option("--negative <words>", "Comma-separated exclusions, or an empty string to clear")
+		.option("--color <hex>", "New badge color")
+		.option("--pause", "Pause monitoring")
+		.option("--resume", "Resume monitoring")
+		.option("--dry-run", "Preview the update")
+		.action(async (id: string, opts: Partial<ListeningAddOptions> & { pause?: boolean; resume?: boolean }, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			if (opts.pause && opts.resume) {
+				throw new CliError("Choose either --pause or --resume.", EXIT_CODES.USAGE, "CONFLICTING_OPTIONS");
+			}
+			const body: UpdateKeywordInput = {};
+			if (opts.pause || opts.resume) body.isActive = Boolean(opts.resume);
+			if (opts.keyword) body.query = opts.keyword.trim();
+			if (opts.name) body.name = opts.name.trim();
+			if (opts.platforms) body.platforms = parseCsvList(opts.platforms).map(parseListeningPlatform);
+			if (opts.negative !== undefined) body.negativeKeywords = parseCsvList(opts.negative);
+			if (opts.color) body.color = opts.color;
+			if (!Object.keys(body).length) {
+				throw new CliError("Provide at least one change.", EXIT_CODES.USAGE, "MISSING_UPDATE");
+			}
+			if (opts.dryRun) {
+				writeDryRun(runtime, globals, {
+					dryRun: true, method: "PATCH", path: "/api/v1/inbox/listening/keywords/" + encodeURIComponent(id),
+					baseUrl: resolveAuth(runtime, globals).baseUrl, body,
+				});
+				return;
+			}
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.listening.updateKeyword(id, body));
+		});
+
+	listeningCmd
+		.command("delete <id>")
+		.description("Delete a tracked keyword")
+		.option("--dry-run", "Preview the deletion")
+		.action(async (id: string, opts: { dryRun?: boolean }, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			if (opts.dryRun) {
+				writeDryRun(runtime, globals, {
+					dryRun: true, method: "DELETE", path: "/api/v1/inbox/listening/keywords/" + encodeURIComponent(id),
+					baseUrl: resolveAuth(runtime, globals).baseUrl,
+				});
+				return;
+			}
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.listening.deleteKeyword(id));
 		});
 
 	listeningCmd

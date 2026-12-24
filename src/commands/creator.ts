@@ -9,6 +9,7 @@ import { writeDryRun, writeOutput } from "../output";
 import {
 	parseCsvList,
 	parseIntegerOption,
+	parseNonNegativeIntegerOption,
 	parseJsonInput,
 	parseNumberOption,
 	parsePositiveIntegerOption,
@@ -134,6 +135,28 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 	const ofCmd = program
 		.command("onlyfans")
 		.description("Automate OnlyFans creator profile, paywalled broadcasts, and direct messages");
+
+	for (const kind of ["blocked", "restricted"] as const) {
+		ofCmd
+			.command("fans-" + kind)
+			.description("List " + kind + " fans without changing access")
+			.requiredOption("--channel <id>", "Connected OnlyFans channel ID")
+			.option("--limit <n>", "Page size")
+			.option("--offset <n>", "Number of fans to skip")
+			.action(async (opts: ChannelOnlyOptions & { limit?: string; offset?: string }, cmd: Command): Promise<void> => {
+				const globals = readGlobals(cmd);
+				const body = {
+					channelId: opts.channel,
+					...(opts.limit ? { limit: parsePositiveIntegerOption(opts.limit, "--limit") } : {}),
+					...(opts.offset ? { offset: parseNonNegativeIntegerOption(opts.offset, "--offset") } : {}),
+				};
+				const { client } = createClientContext(runtime, globals);
+				const response = kind === "blocked"
+					? await client.onlyfans.fansBlocked(body)
+					: await client.onlyfans.fansRestricted(body);
+				writeOutput(runtime, globals, response);
+			});
+	}
 
 	ofCmd
 		.command("me")
@@ -564,6 +587,21 @@ function registerFanvueCommands(program: Command, runtime: CliRuntime): void {
 	const fanvueCmd = program
 		.command("fanvue")
 		.description("Automate Fanvue creator profile, mass message broadcasts, and earnings");
+
+	fanvueCmd
+		.command("fans-insights")
+		.description("Get insights for one Fanvue fan")
+		.requiredOption("--channel <id>", "Connected Fanvue channel ID")
+		.requiredOption("--creator <uuid>", "Creator user UUID")
+		.requiredOption("--user <uuid>", "Fan user UUID")
+		.action(async (opts: ChannelOnlyOptions & { creator: string; user: string }, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			const { client } = createClientContext(runtime, globals);
+			const response = await client.fanvue.fansInsights({
+				channelId: opts.channel, creatorUserUuid: opts.creator, userUuid: opts.user,
+			});
+			writeOutput(runtime, globals, response);
+		});
 
 	fanvueCmd
 		.command("me")

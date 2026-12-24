@@ -81,6 +81,15 @@ export function registerWorkflowsCommands(program: Command, runtime: CliRuntime)
 		});
 
 	workflowsCmd
+		.command("webhook <id>")
+		.description("Read the private trigger URL without invoking the workflow")
+		.action(async (id: string, _opts: Record<string, unknown>, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.workflows.getWebhook(id));
+		});
+
+	workflowsCmd
 		.command("trigger <id>")
 		.description("Run live draft actions. Use --dry-run to preview. Check data.runId for completion.")
 		.option("--data <json|@file>", "Trigger payload JSON string or @path/to/payload.json")
