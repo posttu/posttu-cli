@@ -1,3 +1,4 @@
+import { registerTikTokCommands } from "./commands/tiktok";
 import { registerBroadcastCommands } from "./commands/broadcasts";
 import { homedir } from "node:os";
 import { Command, CommanderError } from "commander";
@@ -83,6 +84,7 @@ export function createProgram(runtime: CliRuntime): Command {
 	registerWorkflowsCommands(program, runtime);
 	registerCreatorCommands(program, runtime);
 	registerRedgifsCommands(program, runtime);
+	registerTikTokCommands(program, runtime);
 	registerScrapeCommands(program, runtime);
 	registerApiCommands(program, runtime);
 	registerMcpCommands(program, runtime);

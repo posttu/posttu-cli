@@ -80,6 +80,30 @@ describe("core resource commands", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("sends TikTok music filters, URLs and exact track IDs", async () => {
+		const trackId = "7584037896080918529";
+		const url = "https://www.tiktok.com/music/test-" + trackId;
+		for (const [action, args, fields] of [
+			["search", ["--q", "summer", "--offset", "100"], { q: "summer", offset: 100 }],
+			["trending", ["--genre", "POP", "--date-range", "7DAY"], { genre: "POP", dateRange: "7DAY" }],
+			["resolve-url", ["--url", url], { url }],
+			["details", ["--track-id", trackId], { trackId }],
+			["videos", ["--track-id", trackId], { trackId }],
+		] as const) {
+			const cmd = ["tiktok", "music", action, "--channel", "ch_tiktok", ...args, "--json"];
+			const result = await runWithMock(tempDir, cmd);
+			expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+			expect(result.calls).toHaveLength(1);
+			const call = result.calls[0]!;
+			expect(new URL(call.url).pathname).toBe("/api/v1/tiktok/music/" + action);
+			expect(call.method).toBe("POST");
+			expect(call.body).toEqual({channelId: "ch_tiktok", ...fields});
+			const dry = await runWithMock(tempDir, [...cmd, "--dry-run"]);
+			expect(dry.calls).toHaveLength(0);
+			expect(JSON.parse(dry.stdout).body).toEqual(call.body);
+		}
+	});
+
 	it("lists templates with combined filters and previews the same query offline", async (): Promise<void> => {
 		const args = ["automations", "templates", "--platforms", "BLUESKY,MASTODON", "--category", "comment_to_dm", "--triggers", "new_dm,new_comment", "--json"];
 		const preview = await runWithMock(tempDir, [...args, "--dry-run"]);
