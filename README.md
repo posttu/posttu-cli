@@ -10,6 +10,10 @@ Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and
 
 ---
 
+## Recovering a platform write
+
+For a raw platform write that accepts an idempotency key, add `--header "Idempotency-Key:$INTENT_ID"` to the original `posttu api POST` command. Reuse the same key only with the identical request and credential. For HTTP 409, inspect `error.code` and `error.details` in JSON stderr. Look up any confirmed IDs before retrying. The CLI never automatically repeats the write.
+
 ## Installation
 
 ```bash
@@ -287,4 +291,4 @@ posttu posts draft post_123 --revision 4 --confirmed-not-published --dry-run --j
 
 Use `--now` for immediate submission. Without it, the CLI sends `shouldPostImmediately: false` explicitly. Omitting timing in a REST request can default to immediate submission. Create and draft require `posts:write`. Use `posts:read` for list, get and verification. The CLI applies `--phase` and `--status` on the server before pagination.
 
-With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 502, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
+With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 409, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
