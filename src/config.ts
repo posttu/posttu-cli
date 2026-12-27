@@ -1,3 +1,4 @@
+import { writeReceipt } from "./output";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Posttu } from "@posttu/sdk";
@@ -202,6 +203,7 @@ export function createClientContext(
 		baseUrl: auth.baseUrl,
 		timeoutMs,
 		fetch: runtime.fetch,
+		onReceipt: (receipt): void => writeReceipt(runtime, globals, receipt),
 	});
 
 	return { client, auth, timeoutMs };

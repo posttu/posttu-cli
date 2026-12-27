@@ -1,4 +1,4 @@
-import { isPosttuRead, PosttuApiError, PosttuWebhookVerificationError } from "@posttu/sdk";
+import { isPosttuRead, PosttuApiError, PosttuWebhookVerificationError, type PosttuReceipt } from "@posttu/sdk";
 import {
 	CliError,
 	EXIT_CODES,
@@ -80,6 +80,26 @@ export function writeDryRun(
 	runtime.streams.stdout(`${lines.join("\n")}\n`);
 }
 
+const STORAGE_WARNING = "Posttu could not confirm receipt storage. Keep any returned IDs, verify the destination manually and do not resubmit this write.";
+
+function receiptText(receipt: PosttuReceipt): string {
+	return [
+		receipt.status === "unconfirmed" ? `Warning: ${STORAGE_WARNING}` : "",
+		receipt.replayed ? "Posttu returned a saved receipt." : "",
+		receipt.requestId ? `Request ID: ${receipt.requestId}` : "",
+		receipt.originalRequestId ? `Original request ID: ${receipt.originalRequestId}` : "",
+	].filter(Boolean).join("\n");
+}
+
+/** Leave stdout as the unchanged provider response, including on a successful replay. */
+export function writeReceipt(runtime: CliRuntime, globals: GlobalCliOptions, receipt: PosttuReceipt): void {
+	const warning = receipt.status === "unconfirmed" ? STORAGE_WARNING : undefined;
+	const message = globals.json
+		? JSON.stringify({ receipt, warning }, null, globals.pretty ? 2 : 0)
+		: receiptText(receipt);
+	runtime.streams.stderr(`${message}\n`);
+}
+
 export function handleCliError(
 	runtime: CliRuntime,
 	globals: GlobalCliOptions,
@@ -98,6 +118,8 @@ export function handleCliError(
 					status: error.status,
 					method: error.method,
 					endpoint: error.endpoint,
+					...(error.receipt ? { receipt: error.receipt } : {}),
+					...(error.receipt?.status === "unconfirmed" ? { warning: STORAGE_WARNING } : {}),
 					...(error.code ? { code: error.code } : {}),
 					...(error.requestId ? { requestId: error.requestId } : {}),
 					...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
@@ -120,7 +142,8 @@ export function handleCliError(
 				parts.push("Check each destination before sending again.");
 			}
 			if (error.code) parts.push(`Code: ${error.code}`);
-			if (error.requestId) parts.push(`Request ID: ${error.requestId}`);
+			if (error.receipt) parts.push(receiptText(error.receipt));
+			if (error.requestId && !error.receipt?.requestId) parts.push(`Request ID: ${error.requestId}`);
 			if (error.canRetry && isPosttuRead(error.method, error.endpoint) && error.retryAfterMs !== undefined) {
 				parts.push(`Retry after: ${Math.ceil(error.retryAfterMs / 1000)}s`);
 			}

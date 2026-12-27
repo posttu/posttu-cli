@@ -77,6 +77,97 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it.each([{}, [], { error: "upstream failure" }, { success: true }, 204, 205])(
+		"returns a nonzero exit for a missing write acknowledgement %j",
+		async (value): Promise<void> => {
+			const result = await runWithResponder(
+				tempDir,
+				[
+					"api",
+					"POST",
+					"/api/v1/twitter/posts/delete",
+					"--data",
+					'{"channelId":"channel","tweetIds":"101"}',
+					"--json",
+				],
+				() => (typeof value === "number" ? new Response(null, { status: value }) : Response.json(value)),
+			);
+			expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+			expect(result.calls).toHaveLength(1);
+			expect(result.stdout).toBe("");
+			expect(JSON.parse(result.stderr).error).toMatchObject({
+				code: "PLATFORM_INVALID_RESPONSE",
+				outcome: "unconfirmed",
+				retryable: false,
+			});
+		},
+	);
+
+	it("keeps confirmed IDs on stdout and reports storage failures on stderr in raw and typed commands", async (): Promise<void> => {
+		for (const args of [
+			["api", "POST", "/api/v1/twitter/posts/delete", "--header", "Idempotency-Key:intent-1"],
+			["onlyfans", "dm", "--channel", "ch", "--chat", "thread", "--text", "Hello"],
+		]) {
+			const payload =
+				args[0] === "onlyfans"
+					? { success: true, status: 200, data: { id: "confirmed" } }
+					: { success: true, data: [{ status: 200, data: "101", message: "confirmed" }] };
+			for (const json of [false, true]) {
+				const result = await runWithResponder(tempDir, json ? [...args, "--json"] : args, () =>
+					Response.json(payload, { headers: { "Idempotency-Status": "unconfirmed", "X-Request-Id": "req_a" } }),
+				);
+				expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+				expect(result.calls).toHaveLength(1);
+				expect(result.stdout).toContain("confirmed");
+				expect(result.stderr).toMatch(/receipt storage.*do not resubmit/i);
+				expect(result.stderr).not.toContain("intent-1");
+				if (json) {
+					expect(JSON.parse(result.stdout)).toEqual(payload);
+					expect(JSON.parse(result.stderr).receipt).toMatchObject({
+						status: "unconfirmed",
+						requestId: "req_a",
+						replayed: false,
+					});
+				}
+			}
+		}
+	});
+
+	it("preserves original request IDs on replays and separates metadata from opaque post fields", async (): Promise<void> => {
+		const payload = {
+			success: true,
+			id: "123",
+			status: 409,
+			partial: true,
+			code: "UNCONFIRMED",
+			error: "post field",
+			replayed: false,
+		};
+		const headers = {
+			"Idempotency-Replayed": "true",
+			"Idempotency-Original-Request-Id": "req_old",
+			"X-Request-Id": "req_now",
+		};
+		const args = ["api", "POST", "/api/v1/onlyfans/posts/update", "--json"];
+		const ok = await runWithResponder(tempDir, args, () => Response.json(payload, { headers }));
+		expect(ok.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(JSON.parse(ok.stdout)).toEqual(payload);
+		expect(JSON.parse(ok.stderr).receipt).toMatchObject({
+			replayed: true,
+			originalRequestId: "req_old",
+			requestId: "req_now",
+		});
+		const rejected = await runWithResponder(tempDir, args, () =>
+			Response.json({ success: false, partial: true, code: "PARTIAL_WRITE" }, { headers, status: 409 }),
+		);
+		expect(rejected.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(rejected.stderr).error.receipt).toMatchObject({
+			replayed: true,
+			originalRequestId: "req_old",
+			requestId: "req_now",
+		});
+	});
+
 	it("routes fan reads and monitor management with typed arguments", async (): Promise<void> => {
 		for (const [args, method, path, body] of [
 			["fanvue fans-insights --channel ch --creator owner --user fan", "POST", "fanvue/fans/insights", { channelId: "ch", creatorUserUuid: "owner", userUuid: "fan" }],
@@ -221,7 +312,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				"--locked-text",
 				"--json",
 			],
-			() => okJson({ success: true }),
+			() => okJson({ success: true, status: 200, data: { id: "confirmed" } }),
 		);
 		expect(dm.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(dm.calls[0]?.url).toBe(
@@ -266,7 +357,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				"10",
 				"--json",
 			],
-			() => okJson({ sent: true }),
+			() => okJson({ success: true, data: { id: "confirmed" } }),
 		);
 		expect(fanslyDm.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(fanslyDm.calls[0]?.url).toBe(

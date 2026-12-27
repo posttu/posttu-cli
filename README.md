@@ -14,6 +14,10 @@ Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and
 
 For a raw platform write that accepts an idempotency key, add `--header "Idempotency-Key:$INTENT_ID"` to the original `posttu api POST` command. Reuse the same key only with the identical request and credential. For HTTP 409, inspect `error.code` and `error.details` in JSON stderr. Look up any confirmed IDs before retrying. The CLI never automatically repeats the write.
 
+The CLI exits nonzero if a platform write lacks the required acknowledgement, including an unexpected HTTP 204. Check the destination manually when `error.outcome` is `unconfirmed`.
+
+If the provider confirmed the action but Posttu could not save its receipt, the CLI keeps the successful exit code and original payload on stdout. **Read stderr even on success.** Keep the returned IDs, verify the destination manually and do not resubmit the write. With `--json`, stderr contains a separate `receipt` object and a `warning` when `receipt.status` is `unconfirmed`. Replays include `receipt.replayed` and, when available, `receipt.originalRequestId` and `receipt.requestId`. On errors, look under `error.receipt` and `error.warning`.
+
 ## Installation
 
 ```bash

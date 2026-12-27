@@ -14,7 +14,7 @@ import {
 	parseNumberOption,
 	parsePositiveIntegerOption,
 } from "../parsers";
-import { executeRawApiRequest } from "../raw-http";
+import { rawTransport, executeRawApiRequest } from "../raw-http";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -273,7 +273,7 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 					queueId: opts.queue,
 				},
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -362,7 +362,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/media/account/get",
 				body: { channelId: opts.channel, ids },
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -385,7 +385,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/media/bundles/get",
 				body: { channelId: opts.channel, ids },
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -410,7 +410,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 					locationType,
 				},
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -439,7 +439,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/analytics/media/detail",
 				body,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -468,7 +468,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/analytics/media/top",
 				body,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -493,7 +493,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/analytics/broadcast/deleted",
 				body,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -527,7 +527,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/media/purchase-history",
 				body,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -577,7 +577,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 				path: "/api/v1/fansly/media/permissions/update",
 				body,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});

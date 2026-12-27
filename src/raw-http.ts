@@ -1,5 +1,6 @@
-import { isPosttuRead, PosttuApiError, readPosttuSuccess } from "@posttu/sdk";
-import { CliError, EXIT_CODES, type ResolvedAuth } from "./types";
+import { writeReceipt } from "./output";
+import { isPosttuRead, PosttuApiError, readPosttuSuccess, type PosttuReceipt } from "@posttu/sdk";
+import { CliError, EXIT_CODES, type ResolvedAuth, type CliRuntime, type GlobalCliOptions } from "./types";
 
 export type AllowedHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -27,6 +28,14 @@ export interface RawApiRequestOptions {
 	headers?: Record<string, string>;
 	timeoutMs: number;
 	fetchImpl?: typeof globalThis.fetch;
+	onReceipt?: (receipt: PosttuReceipt) => void;
+}
+
+export function rawTransport(runtime: CliRuntime, globals: GlobalCliOptions): Pick<RawApiRequestOptions, "fetchImpl" | "onReceipt"> {
+	return {
+		fetchImpl: runtime.fetch,
+		onReceipt: (receipt): void => writeReceipt(runtime, globals, receipt),
+	};
 }
 
 /**
@@ -94,7 +103,9 @@ export async function executeRawApiRequest(options: RawApiRequestOptions): Promi
 		}
 		let error: PosttuApiError;
 		try {
-			if (response.ok) return (await readPosttuSuccess(response, options.method, url.pathname)) ?? null;
+			if (response.ok) {
+				return (await readPosttuSuccess(response, options.method, url.pathname, options.onReceipt)) ?? null;
+			}
 			error = await PosttuApiError.fromResponse(response, options.method, options.path);
 		} finally {
 			if (timer) clearTimeout(timer);

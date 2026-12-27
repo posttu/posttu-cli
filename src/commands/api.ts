@@ -9,7 +9,7 @@ import {
 	parseKeyValuePairs,
 	parseQueryPairs,
 } from "../parsers";
-import { executeRawApiRequest, parseHttpMethod } from "../raw-http";
+import { rawTransport, executeRawApiRequest, parseHttpMethod } from "../raw-http";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -66,7 +66,7 @@ export function registerApiCommands(program: Command, runtime: CliRuntime): void
 				body,
 				headers: Object.keys(headers).length > 0 ? headers : undefined,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 
 			writeOutput(runtime, globals, response);
