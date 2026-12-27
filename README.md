@@ -6,7 +6,7 @@ Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
-- **Powered by `@posttu/sdk`** — strict TypeScript, automatic retries on `429`/`5xx`, and zero-dependency Svix HMAC-SHA256 webhook verification
+- **Powered by `@posttu/sdk`** — strict TypeScript, automatic retries for eligible reads, and zero-dependency Svix HMAC-SHA256 webhook verification
 
 ---
 
@@ -175,7 +175,14 @@ Use `new` (default) or `recent` for latest, `old` or `oldest` for oldest first, 
 
 ### Raw API Escape Hatch (`posttu api`)
 
+Use `--query` for GET aliases. The original POST endpoints continue to accept JSON. Choose one of the account examples below for your server.
+
 ```bash
+posttu api GET /api/v1/bluesky/account/me --query channelId=ch_bsky_123 --json
+posttu api POST /api/v1/bluesky/account/me --data '{"channelId":"ch_bsky_123"}' --json
+
+posttu api GET /api/v1/bluesky/posts --query channelId=ch_bsky_123 --query limit=10 --json
+
 posttu api POST /api/v1/broadcasts \
   --data '{"message":"Flash sale!","channelFilters":[{"platform":"ONLYFANS","channelId":"ch_of_1","list":["12345"]}]}' \
   --json
@@ -183,6 +190,10 @@ posttu api POST /api/v1/broadcasts \
 # Load body from a file with @file syntax
 posttu api POST /api/v1/posts/create --data @payload.json --dry-run --json
 ```
+
+The CLI retries GETs and reviewed POST reads on network errors and HTTP `429`, `502`, `503` or `504`. It never automatically replays a write. For failures, `--json` writes the API error to stderr with any `requestId`, `retryable`, `outcome`, `partial` and `details` fields. Check partial or unconfirmed operations at each destination before sending again.
+
+Platform requests can fail even with HTTP 200. A malformed response or an explicit failure in the response body is reported as an error. The HTTP status and available request ID are preserved. The request timeout includes reading the response body. If the error body is interrupted, check the destination before repeating a write.
 
 ### One-Command MCP Setup for AI Clients
 

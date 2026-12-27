@@ -1,4 +1,4 @@
-import { PosttuApiError, PosttuWebhookVerificationError } from "@posttu/sdk";
+import { isPosttuRead, PosttuApiError, PosttuWebhookVerificationError } from "@posttu/sdk";
 import {
 	CliError,
 	EXIT_CODES,
@@ -101,6 +101,9 @@ export function handleCliError(
 					...(error.code ? { code: error.code } : {}),
 					...(error.requestId ? { requestId: error.requestId } : {}),
 					...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
+					...(error.retryable !== undefined ? { retryable: error.retryable } : {}),
+					...(error.partial !== undefined ? { partial: error.partial } : {}),
+					...(error.outcome ? { outcome: error.outcome } : {}),
 					...(error.details !== undefined ? { details: error.details } : {}),
 				},
 			};
@@ -113,9 +116,12 @@ export function handleCliError(
 				const ids = Array.isArray(error.details.data) ? error.details.data.filter((item) => typeof item === "string") : [];
 				if (ids.length) parts.push(`Check existing targets before sending again. Run posttu posts list --ids ${ids.join(",")}`);
 			}
+			if (error.partial || error.outcome === "unconfirmed" || error.outcome === "partial_write") {
+				parts.push("Check each destination before sending again.");
+			}
 			if (error.code) parts.push(`Code: ${error.code}`);
 			if (error.requestId) parts.push(`Request ID: ${error.requestId}`);
-			if (error.retryAfterMs !== undefined) {
+			if (error.canRetry && isPosttuRead(error.method, error.endpoint) && error.retryAfterMs !== undefined) {
 				parts.push(`Retry after: ${Math.ceil(error.retryAfterMs / 1000)}s`);
 			}
 			runtime.streams.stderr(`${parts.join("\n")}\n`);

@@ -432,6 +432,74 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		expect(authErr.exitCode).toBe(EXIT_CODES.AUTH);
 	});
 
+	it("sends platform GET query parameters without a body and keeps POST working", async (): Promise<void> => {
+		const path = "/api/v1/bluesky/account/me";
+		const body = { channelId: "ch+123" };
+		const args = ["api", "GET", path, "--query", "channelId=ch+123", "--json"];
+		const get = await runWithResponder(tempDir, args, () => okJson({ success: true }));
+		expect(get.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(get.calls).toHaveLength(1);
+		expect(get.calls[0]).toMatchObject({
+			url: "https://posttu.com/api/v1/bluesky/account/me?channelId=ch%2B123",
+			method: "GET",
+			body: undefined,
+		});
+		const preview = await runWithResponder(tempDir, [...args, "--dry-run"], () => okJson({}));
+		expect(preview.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(preview.calls).toHaveLength(0);
+		const post = await runWithResponder(
+			tempDir, ["api", "POST", path, "--data", JSON.stringify(body), "--json"], () => okJson({ success: true }),
+		);
+		expect(post.calls).toHaveLength(1);
+		expect(post.calls[0]).toMatchObject({ url: "https://posttu.com" + path, method: "POST", body });
+	});
+
+	it("preserves repeated GET keys for server validation and rejects ignored GET bodies", async (): Promise<void> => {
+		const args = ["api", "GET", "/api/v1/bluesky/posts", "--json"];
+		const duplicate = await runWithResponder(
+			tempDir, [...args, "--query", "channelId=one", "--query", "channelId=two"],
+			() => Response.json({ error: "Duplicate channelId" }, { status: 400 }),
+		);
+		expect(duplicate.calls[0]?.url).toBe("https://posttu.com/api/v1/bluesky/posts?channelId=one&channelId=two");
+		expect(duplicate.exitCode).toBe(EXIT_CODES.ERROR);
+		const invalid = await runWithResponder(tempDir, [...args, "--data", "{}"], () => okJson({}));
+		expect(invalid.calls).toHaveLength(0);
+		expect(invalid.exitCode).toBe(EXIT_CODES.USAGE);
+		expect(invalid.stderr).toContain("--query");
+	});
+
+	it("never replays a raw platform mutation on a transient failure", async (): Promise<void> => {
+		const result = await runWithResponder(
+			tempDir, ["api", "POST", "/api/v1/twitter/posts/delete", "--json"],
+			() => Response.json({ msg: "Lost response" }, { status: 502 }),
+		);
+		expect(result.calls).toHaveLength(1);
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(result.stderr).error).toMatchObject({ message: "Lost response", status: 502 });
+	});
+
+	it("retains receipts and respects provider retry instructions on raw API errors", async (): Promise<void> => {
+		const result = await runWithResponder(
+			tempDir, ["api", "POST", "/api/v1/twitter/posts/delete", "--json"],
+			() => Response.json({
+				error: "Check the second post", code: "PARTIAL_WRITE", requestId: "req_body",
+				outcome: "partial_write", retryable: false, partial: true, data: ["101"],
+				details: { action: "check_status" },
+			}, { status: 502 }),
+		);
+		expect(result.calls).toHaveLength(1);
+		expect(JSON.parse(result.stderr).error).toMatchObject({
+			code: "PARTIAL_WRITE", requestId: "req_body", outcome: "partial_write", retryable: false, partial: true,
+			details: { action: "check_status", data: ["101"] },
+		});
+		const read = await runWithResponder(
+			tempDir, ["api", "GET", "/api/v1/bluesky/account/me", "--query", "channelId=ch_1", "--json"],
+			() => Response.json({ error: "Reconnect", retryable: false }, { status: 503 }),
+		);
+		expect(read.calls).toHaveLength(1);
+		expect(JSON.parse(read.stderr).error).toMatchObject({ message: "Reconnect", retryable: false });
+	});
+
 	it("executes OnlyFans message-stats and Fansly media/stats commands", async () => {
 		const ofStats = await runWithResponder(
 			tempDir,
