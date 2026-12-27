@@ -7,9 +7,10 @@ import {
 	parseHeaderPairs,
 	parseJsonInput,
 	parseKeyValuePairs,
+	parseQueryPairs,
 } from "../parsers";
-import { executeRawApiRequest, parseHttpMethod } from "../raw-http";
-import type { CliRuntime } from "../types";
+import { rawTransport, executeRawApiRequest, parseHttpMethod } from "../raw-http";
+import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -35,7 +36,10 @@ export function registerApiCommands(program: Command, runtime: CliRuntime): void
 			const globals = readGlobals(cmd);
 			const method = parseHttpMethod(rawMethod);
 			const path = normalizeApiPath(rawPath);
-			const query = parseKeyValuePairs(opts.query, "--query");
+			if (method === "GET" && opts.data !== undefined) {
+				throw new CliError("GET requests require --query key=value instead of --data.", EXIT_CODES.USAGE, "GET_BODY");
+			}
+			const query = method === "GET" ? parseQueryPairs(opts.query) : parseKeyValuePairs(opts.query, "--query");
 			const headers = parseHeaderPairs(opts.header);
 			const body =
 				opts.data !== undefined ? parseJsonInput(opts.data, runtime.cwd, "--data") : undefined;
@@ -62,7 +66,7 @@ export function registerApiCommands(program: Command, runtime: CliRuntime): void
 				body,
 				headers: Object.keys(headers).length > 0 ? headers : undefined,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 
 			writeOutput(runtime, globals, response);

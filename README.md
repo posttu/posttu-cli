@@ -6,9 +6,17 @@ Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
-- **Powered by `@posttu/sdk`** — strict TypeScript, automatic retries on `429`/`5xx`, and zero-dependency Svix HMAC-SHA256 webhook verification
+- **Powered by `@posttu/sdk`** — strict TypeScript, automatic retries for eligible reads, and zero-dependency Svix HMAC-SHA256 webhook verification
 
 ---
+
+## Recovering a platform write
+
+For a raw platform write that accepts an idempotency key, add `--header "Idempotency-Key:$INTENT_ID"` to the original `posttu api POST` command. Reuse the same key only with the identical request and credential. For HTTP 409, inspect `error.code` and `error.details` in JSON stderr. Look up any confirmed IDs before retrying. The CLI never automatically repeats the write.
+
+The CLI exits nonzero if a platform write lacks the required acknowledgement, including an unexpected HTTP 204. Check the destination manually when `error.outcome` is `unconfirmed`.
+
+If the provider confirmed the action but Posttu could not save its receipt, the CLI keeps the successful exit code and original payload on stdout. **Read stderr even on success.** Keep the returned IDs, verify the destination manually and do not resubmit the write. With `--json`, stderr contains a separate `receipt` object and a `warning` when `receipt.status` is `unconfirmed`. Replays include `receipt.replayed` and, when available, `receipt.originalRequestId` and `receipt.requestId`. On errors, look under `error.receipt` and `error.warning`.
 
 ## Installation
 
@@ -175,7 +183,14 @@ Use `new` (default) or `recent` for latest, `old` or `oldest` for oldest first, 
 
 ### Raw API Escape Hatch (`posttu api`)
 
+Use `--query` for GET aliases. The original POST endpoints continue to accept JSON. Choose one of the account examples below for your server.
+
 ```bash
+posttu api GET /api/v1/bluesky/account/me --query channelId=ch_bsky_123 --json
+posttu api POST /api/v1/bluesky/account/me --data '{"channelId":"ch_bsky_123"}' --json
+
+posttu api GET /api/v1/bluesky/posts --query channelId=ch_bsky_123 --query limit=10 --json
+
 posttu api POST /api/v1/broadcasts \
   --data '{"message":"Flash sale!","channelFilters":[{"platform":"ONLYFANS","channelId":"ch_of_1","list":["12345"]}]}' \
   --json
@@ -183,6 +198,10 @@ posttu api POST /api/v1/broadcasts \
 # Load body from a file with @file syntax
 posttu api POST /api/v1/posts/create --data @payload.json --dry-run --json
 ```
+
+The CLI retries GETs and reviewed POST reads on network errors and HTTP `429`, `502`, `503` or `504`. It never automatically replays a write. For failures, `--json` writes the API error to stderr with any `requestId`, `retryable`, `outcome`, `partial` and `details` fields. Check partial or unconfirmed operations at each destination before sending again.
+
+Platform requests can fail even with HTTP 200. A malformed response or an explicit failure in the response body is reported as an error. The HTTP status and available request ID are preserved. The request timeout includes reading the response body. If the error body is interrupted, check the destination before repeating a write.
 
 ### One-Command MCP Setup for AI Clients
 
@@ -276,4 +295,8 @@ posttu posts draft post_123 --revision 4 --confirmed-not-published --dry-run --j
 
 Use `--now` for immediate submission. Without it, the CLI sends `shouldPostImmediately: false` explicitly. Omitting timing in a REST request can default to immediate submission. Create and draft require `posts:write`. Use `posts:read` for list, get and verification. The CLI applies `--phase` and `--status` on the server before pagination.
 
-With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 502, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
+With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 409, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
+
+## Publishing a release
+
+After merging the version and lockfile update, run **Publish verified package** from the GitHub Actions tab on `main`. It installs locked dependencies, checks types, builds and tests the package, then publishes it with npm provenance. Configure the package's npm trusted publisher for this repository and `publish.yml`, or use a scoped `NPM_TOKEN` Actions secret. Never commit registry credentials.

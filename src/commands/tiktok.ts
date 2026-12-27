@@ -1,7 +1,7 @@
 import { type Command, Option } from "commander";
 import { resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import { executeRawApiRequest } from "../raw-http";
+import { rawTransport, executeRawApiRequest } from "../raw-http";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -52,7 +52,7 @@ export function registerTikTokCommands(program: Command, runtime: CliRuntime): v
 				return;
 			}
 			writeOutput(runtime, globals, await executeRawApiRequest({
-				auth, method: "POST", path, body, timeoutMs: globals.timeout ?? 30000, fetchImpl: runtime.fetch,
+				auth, method: "POST", path, body, timeoutMs: globals.timeout ?? 30000, ...rawTransport(runtime, globals),
 			}));
 		});
 	}

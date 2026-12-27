@@ -1,4 +1,4 @@
-import { PosttuApiError, PosttuWebhookVerificationError } from "@posttu/sdk";
+import { isPosttuRead, PosttuApiError, PosttuWebhookVerificationError, type PosttuReceipt } from "@posttu/sdk";
 import {
 	CliError,
 	EXIT_CODES,
@@ -80,6 +80,26 @@ export function writeDryRun(
 	runtime.streams.stdout(`${lines.join("\n")}\n`);
 }
 
+const STORAGE_WARNING = "Posttu could not confirm receipt storage. Keep any returned IDs, verify the destination manually and do not resubmit this write.";
+
+function receiptText(receipt: PosttuReceipt): string {
+	return [
+		receipt.status === "unconfirmed" ? `Warning: ${STORAGE_WARNING}` : "",
+		receipt.replayed ? "Posttu returned a saved receipt." : "",
+		receipt.requestId ? `Request ID: ${receipt.requestId}` : "",
+		receipt.originalRequestId ? `Original request ID: ${receipt.originalRequestId}` : "",
+	].filter(Boolean).join("\n");
+}
+
+/** Leave stdout as the unchanged provider response, including on a successful replay. */
+export function writeReceipt(runtime: CliRuntime, globals: GlobalCliOptions, receipt: PosttuReceipt): void {
+	const warning = receipt.status === "unconfirmed" ? STORAGE_WARNING : undefined;
+	const message = globals.json
+		? JSON.stringify({ receipt, warning }, null, globals.pretty ? 2 : 0)
+		: receiptText(receipt);
+	runtime.streams.stderr(`${message}\n`);
+}
+
 export function handleCliError(
 	runtime: CliRuntime,
 	globals: GlobalCliOptions,
@@ -98,9 +118,14 @@ export function handleCliError(
 					status: error.status,
 					method: error.method,
 					endpoint: error.endpoint,
+					...(error.receipt ? { receipt: error.receipt } : {}),
+					...(error.receipt?.status === "unconfirmed" ? { warning: STORAGE_WARNING } : {}),
 					...(error.code ? { code: error.code } : {}),
 					...(error.requestId ? { requestId: error.requestId } : {}),
 					...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
+					...(error.retryable !== undefined ? { retryable: error.retryable } : {}),
+					...(error.partial !== undefined ? { partial: error.partial } : {}),
+					...(error.outcome ? { outcome: error.outcome } : {}),
 					...(error.details !== undefined ? { details: error.details } : {}),
 				},
 			};
@@ -109,13 +134,17 @@ export function handleCliError(
 			const parts = [
 				`Error (${error.status} ${error.method} ${error.endpoint}): ${error.message}`,
 			];
-			if (error.status === 502 && error.endpoint.startsWith("/api/v1/posts/") && isRecord(error.details)) {
+			if ([409, 502].includes(error.status) && error.endpoint.startsWith("/api/v1/posts/") && isRecord(error.details)) {
 				const ids = Array.isArray(error.details.data) ? error.details.data.filter((item) => typeof item === "string") : [];
 				if (ids.length) parts.push(`Check existing targets before sending again. Run posttu posts list --ids ${ids.join(",")}`);
 			}
+			if (error.partial || error.outcome === "unconfirmed" || error.outcome === "partial_write") {
+				parts.push("Check each destination before sending again.");
+			}
 			if (error.code) parts.push(`Code: ${error.code}`);
-			if (error.requestId) parts.push(`Request ID: ${error.requestId}`);
-			if (error.retryAfterMs !== undefined) {
+			if (error.receipt) parts.push(receiptText(error.receipt));
+			if (error.requestId && !error.receipt?.requestId) parts.push(`Request ID: ${error.requestId}`);
+			if (error.canRetry && isPosttuRead(error.method, error.endpoint) && error.retryAfterMs !== undefined) {
 				parts.push(`Retry after: ${Math.ceil(error.retryAfterMs / 1000)}s`);
 			}
 			runtime.streams.stderr(`${parts.join("\n")}\n`);
@@ -149,6 +178,8 @@ export function handleCliError(
 					name: error.name,
 					code: error.code,
 					message: error.message,
+					...(error.receipt ? { receipt: error.receipt } : {}),
+					...(error.receipt?.status === "unconfirmed" ? { warning: STORAGE_WARNING } : {}),
 					...(error.details !== undefined ? { details: error.details } : {}),
 				},
 			};

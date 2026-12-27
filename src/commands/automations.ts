@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
 import { collectRepeatable, parseJsonObjectInput } from "../parsers";
-import { executeRawApiRequest } from "../raw-http";
+import { rawTransport, executeRawApiRequest } from "../raw-http";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -66,7 +66,7 @@ export function registerAutomationsCommands(
 					path: "/api/v1/automations/templates",
 					query: Object.keys(query).length > 0 ? query : undefined,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -107,7 +107,7 @@ export function registerAutomationsCommands(
 					path: "/api/v1/automations",
 					query: Object.keys(query).length > 0 ? query : undefined,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -124,7 +124,7 @@ export function registerAutomationsCommands(
 				method: "GET",
 				path: `/api/v1/automations/${encodeURIComponent(id)}`,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});
@@ -197,7 +197,7 @@ export function registerAutomationsCommands(
 					path: "/api/v1/automations",
 					body,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -244,7 +244,7 @@ export function registerAutomationsCommands(
 					path,
 					body,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -277,7 +277,7 @@ export function registerAutomationsCommands(
 					path: `/api/v1/automations/${encodeURIComponent(id)}/dry-run`,
 					body,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -345,7 +345,7 @@ export function registerAutomationsCommands(
 					path,
 					body,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -384,7 +384,7 @@ export function registerAutomationsCommands(
 					path,
 					body,
 					timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-					fetchImpl: runtime.fetch,
+					...rawTransport(runtime, globals),
 				});
 				writeOutput(runtime, globals, response);
 			},
@@ -414,7 +414,7 @@ export function registerAutomationsCommands(
 				method: "DELETE",
 				path,
 				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
-				fetchImpl: runtime.fetch,
+				...rawTransport(runtime, globals),
 			});
 			writeOutput(runtime, globals, response);
 		});

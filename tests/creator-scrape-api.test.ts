@@ -77,6 +77,97 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it.each([{}, [], { error: "upstream failure" }, { success: true }, 204, 205])(
+		"returns a nonzero exit for a missing write acknowledgement %j",
+		async (value): Promise<void> => {
+			const result = await runWithResponder(
+				tempDir,
+				[
+					"api",
+					"POST",
+					"/api/v1/twitter/posts/delete",
+					"--data",
+					'{"channelId":"channel","tweetIds":"101"}',
+					"--json",
+				],
+				() => (typeof value === "number" ? new Response(null, { status: value }) : Response.json(value)),
+			);
+			expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+			expect(result.calls).toHaveLength(1);
+			expect(result.stdout).toBe("");
+			expect(JSON.parse(result.stderr).error).toMatchObject({
+				code: "PLATFORM_INVALID_RESPONSE",
+				outcome: "unconfirmed",
+				retryable: false,
+			});
+		},
+	);
+
+	it("keeps confirmed IDs on stdout and reports storage failures on stderr in raw and typed commands", async (): Promise<void> => {
+		for (const args of [
+			["api", "POST", "/api/v1/twitter/posts/delete", "--header", "Idempotency-Key:intent-1"],
+			["onlyfans", "dm", "--channel", "ch", "--chat", "thread", "--text", "Hello"],
+		]) {
+			const payload =
+				args[0] === "onlyfans"
+					? { success: true, status: 200, data: { id: "confirmed" } }
+					: { success: true, data: [{ status: 200, data: "101", message: "confirmed" }] };
+			for (const json of [false, true]) {
+				const result = await runWithResponder(tempDir, json ? [...args, "--json"] : args, () =>
+					Response.json(payload, { headers: { "Idempotency-Status": "unconfirmed", "X-Request-Id": "req_a" } }),
+				);
+				expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+				expect(result.calls).toHaveLength(1);
+				expect(result.stdout).toContain("confirmed");
+				expect(result.stderr).toMatch(/receipt storage.*do not resubmit/i);
+				expect(result.stderr).not.toContain("intent-1");
+				if (json) {
+					expect(JSON.parse(result.stdout)).toEqual(payload);
+					expect(JSON.parse(result.stderr).receipt).toMatchObject({
+						status: "unconfirmed",
+						requestId: "req_a",
+						replayed: false,
+					});
+				}
+			}
+		}
+	});
+
+	it("preserves original request IDs on replays and separates metadata from opaque post fields", async (): Promise<void> => {
+		const payload = {
+			success: true,
+			id: "123",
+			status: 409,
+			partial: true,
+			code: "UNCONFIRMED",
+			error: "post field",
+			replayed: false,
+		};
+		const headers = {
+			"Idempotency-Replayed": "true",
+			"Idempotency-Original-Request-Id": "req_old",
+			"X-Request-Id": "req_now",
+		};
+		const args = ["api", "POST", "/api/v1/onlyfans/posts/update", "--json"];
+		const ok = await runWithResponder(tempDir, args, () => Response.json(payload, { headers }));
+		expect(ok.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(JSON.parse(ok.stdout)).toEqual(payload);
+		expect(JSON.parse(ok.stderr).receipt).toMatchObject({
+			replayed: true,
+			originalRequestId: "req_old",
+			requestId: "req_now",
+		});
+		const rejected = await runWithResponder(tempDir, args, () =>
+			Response.json({ success: false, partial: true, code: "PARTIAL_WRITE" }, { headers, status: 409 }),
+		);
+		expect(rejected.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(rejected.stderr).error.receipt).toMatchObject({
+			replayed: true,
+			originalRequestId: "req_old",
+			requestId: "req_now",
+		});
+	});
+
 	it("routes fan reads and monitor management with typed arguments", async (): Promise<void> => {
 		for (const [args, method, path, body] of [
 			["fanvue fans-insights --channel ch --creator owner --user fan", "POST", "fanvue/fans/insights", { channelId: "ch", creatorUserUuid: "owner", userUuid: "fan" }],
@@ -221,7 +312,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				"--locked-text",
 				"--json",
 			],
-			() => okJson({ success: true }),
+			() => okJson({ success: true, status: 200, data: { id: "confirmed" } }),
 		);
 		expect(dm.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(dm.calls[0]?.url).toBe(
@@ -266,7 +357,7 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				"10",
 				"--json",
 			],
-			() => okJson({ sent: true }),
+			() => okJson({ success: true, data: { id: "confirmed" } }),
 		);
 		expect(fanslyDm.exitCode).toBe(EXIT_CODES.SUCCESS);
 		expect(fanslyDm.calls[0]?.url).toBe(
@@ -432,6 +523,74 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		expect(authErr.exitCode).toBe(EXIT_CODES.AUTH);
 	});
 
+	it("sends platform GET query parameters without a body and keeps POST working", async (): Promise<void> => {
+		const path = "/api/v1/bluesky/account/me";
+		const body = { channelId: "ch+123" };
+		const args = ["api", "GET", path, "--query", "channelId=ch+123", "--json"];
+		const get = await runWithResponder(tempDir, args, () => okJson({ success: true }));
+		expect(get.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(get.calls).toHaveLength(1);
+		expect(get.calls[0]).toMatchObject({
+			url: "https://posttu.com/api/v1/bluesky/account/me?channelId=ch%2B123",
+			method: "GET",
+			body: undefined,
+		});
+		const preview = await runWithResponder(tempDir, [...args, "--dry-run"], () => okJson({}));
+		expect(preview.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(preview.calls).toHaveLength(0);
+		const post = await runWithResponder(
+			tempDir, ["api", "POST", path, "--data", JSON.stringify(body), "--json"], () => okJson({ success: true }),
+		);
+		expect(post.calls).toHaveLength(1);
+		expect(post.calls[0]).toMatchObject({ url: "https://posttu.com" + path, method: "POST", body });
+	});
+
+	it("preserves repeated GET keys for server validation and rejects ignored GET bodies", async (): Promise<void> => {
+		const args = ["api", "GET", "/api/v1/bluesky/posts", "--json"];
+		const duplicate = await runWithResponder(
+			tempDir, [...args, "--query", "channelId=one", "--query", "channelId=two"],
+			() => Response.json({ error: "Duplicate channelId" }, { status: 400 }),
+		);
+		expect(duplicate.calls[0]?.url).toBe("https://posttu.com/api/v1/bluesky/posts?channelId=one&channelId=two");
+		expect(duplicate.exitCode).toBe(EXIT_CODES.ERROR);
+		const invalid = await runWithResponder(tempDir, [...args, "--data", "{}"], () => okJson({}));
+		expect(invalid.calls).toHaveLength(0);
+		expect(invalid.exitCode).toBe(EXIT_CODES.USAGE);
+		expect(invalid.stderr).toContain("--query");
+	});
+
+	it("never replays a raw platform mutation on a transient failure", async (): Promise<void> => {
+		const result = await runWithResponder(
+			tempDir, ["api", "POST", "/api/v1/twitter/posts/delete", "--json"],
+			() => Response.json({ msg: "Lost response" }, { status: 502 }),
+		);
+		expect(result.calls).toHaveLength(1);
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(result.stderr).error).toMatchObject({ message: "Lost response", status: 502 });
+	});
+
+	it("retains receipts and respects provider retry instructions on raw API errors", async (): Promise<void> => {
+		const result = await runWithResponder(
+			tempDir, ["api", "POST", "/api/v1/twitter/posts/delete", "--json"],
+			() => Response.json({
+				error: "Check the second post", code: "PARTIAL_WRITE", requestId: "req_body",
+				outcome: "partial_write", retryable: false, partial: true, data: ["101"],
+				details: { action: "check_status" },
+			}, { status: 502 }),
+		);
+		expect(result.calls).toHaveLength(1);
+		expect(JSON.parse(result.stderr).error).toMatchObject({
+			code: "PARTIAL_WRITE", requestId: "req_body", outcome: "partial_write", retryable: false, partial: true,
+			details: { action: "check_status", data: ["101"] },
+		});
+		const read = await runWithResponder(
+			tempDir, ["api", "GET", "/api/v1/bluesky/account/me", "--query", "channelId=ch_1", "--json"],
+			() => Response.json({ error: "Reconnect", retryable: false }, { status: 503 }),
+		);
+		expect(read.calls).toHaveLength(1);
+		expect(JSON.parse(read.stderr).error).toMatchObject({ message: "Reconnect", retryable: false });
+	});
+
 	it("executes OnlyFans message-stats and Fansly media/stats commands", async () => {
 		const ofStats = await runWithResponder(
 			tempDir,
@@ -535,5 +694,50 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 				permissions: [],
 			},
 		});
+	});
+});
+
+describe("recovering a write", () => {
+	let dir: string;
+	beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "posttu-recovery-")); });
+	afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+	const create = ["posts", "create", "--channels", "ch", "--text", "test", "--now", "--idempotency-key", "intent-1"];
+
+	it.each(["unconfirmed", "replayed"])("preserves the %s create receipt when a later read fails", async (mode) => {
+		const headers = new Headers({ "X-Request-Id": "req_current" });
+		if (mode === "unconfirmed") headers.set("Idempotency-Status", mode);
+		else {
+			headers.set("Idempotency-Replayed", "true");
+			headers.set("Idempotency-Original-Request-Id", "req_original");
+		}
+		const result = await runWithResponder(dir, [...create, "--wait", "--json"], ({ method }) =>
+			method === "POST" ? Response.json({ success: true, data: ["p1"] }, { headers })
+				: Response.json({ success: false, error: "Missing read scope" }, { status: 403 }),
+		);
+		expect(result.calls.map(c => c.method)).toEqual(["POST", "GET"]);
+		expect(result.exitCode).toBe(EXIT_CODES.AUTH);
+		const { error } = JSON.parse(result.stderr);
+		expect(error).toMatchObject({ code: "POST_READ_FAILED", details: { data: ["p1"] },
+			receipt: { requestId: "req_current", endpoint: "/api/v1/posts/create" } });
+		if (mode === "unconfirmed") expect(error.warning).toMatch(/do not resubmit/i);
+		else expect(error.receipt).toMatchObject({ replayed: true, originalRequestId: "req_original" });
+	});
+
+	it.each([409, 502])("prints reconciliation IDs for HTTP %i", async (status) => {
+		const result = await runWithResponder(dir, create, () => Response.json({
+			success: false, code: "PARTIAL_WRITE", partial: true, data: ["p1", "p2"],
+			outcomes: [{ id: "p1", accepted: true }, { id: "p2", accepted: false }],
+		}, { status }));
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(result.stderr).toContain("posttu posts list --ids p1,p2");
+		expect(result.calls).toHaveLength(1);
+	});
+
+	it.each([0, -1, "000", "bad id"])("refuses OnlyFans message receipt %j", async (id) => {
+		const result = await runWithResponder(dir, ["onlyfans", "dm", "--channel", "ch", "--chat", "chat", "--text", "test", "--json"],
+			() => Response.json({ success: true, status: 200, data: { id } }));
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(result.stderr).error).toMatchObject({ outcome: "unconfirmed", retryable: false });
+		expect(result.calls).toHaveLength(1);
 	});
 });

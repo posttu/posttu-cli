@@ -108,8 +108,8 @@ export function parseJsonObjectInput(
 	return parsed as Record<string, unknown>;
 }
 
-export function parseKeyValuePairs(pairs: readonly string[], optionName: string): Record<string, string> {
-	const result: Record<string, string> = {};
+function parseEntries(pairs: readonly string[], optionName: string): [string, string][] {
+	const result: [string, string][] = [];
 	for (const entry of pairs) {
 		const eqIndex = entry.indexOf("=");
 		if (eqIndex <= 0) {
@@ -128,9 +128,24 @@ export function parseKeyValuePairs(pairs: readonly string[], optionName: string)
 				"INVALID_KEY_VALUE",
 			);
 		}
-		result[key] = val;
+		result.push([key, val]);
 	}
 	return result;
+}
+
+export function parseKeyValuePairs(pairs: readonly string[], optionName: string): Record<string, string> {
+	return Object.fromEntries(parseEntries(pairs, optionName));
+}
+
+/** Preserve repeated keys so the endpoint can validate scalar and array fields. */
+export function parseQueryPairs(pairs: readonly string[]): Record<string, string | string[]> {
+	const query: Record<string, string | string[]> = Object.create(null);
+	for (const [key, value] of parseEntries(pairs, "--query")) {
+		const previous = query[key];
+		if (Array.isArray(previous)) previous.push(value);
+		else query[key] = previous === undefined ? value : [previous, value];
+	}
+	return query;
 }
 
 export function parseHeaderPairs(pairs: readonly string[]): Record<string, string> {

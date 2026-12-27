@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
 import { parseJsonObjectInput } from "../parsers";
-import { executeRawApiRequest } from "../raw-http";
+import { rawTransport, executeRawApiRequest } from "../raw-http";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -37,7 +37,7 @@ export function registerBroadcastCommands(program:Command,runtime:CliRuntime):vo
    const payload=method==="GET"?{query:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v)]))}:{body:data};
    const headers=opts.idempotencyKey?{"Idempotency-Key":opts.idempotencyKey}:undefined;
    if(opts.dryRun)return writeDryRun(runtime,globals,{dryRun:true,baseUrl:auth.baseUrl,method,path,...payload,headers});
-   const response=await executeRawApiRequest({auth,method,path,...payload,headers,timeoutMs:globals.timeout??30000,fetchImpl:runtime.fetch});
+   const response=await executeRawApiRequest({auth,method,path,...payload,headers,timeoutMs:globals.timeout??30000,...rawTransport(runtime, globals)});
    writeOutput(runtime,globals,response);
   });
  }
