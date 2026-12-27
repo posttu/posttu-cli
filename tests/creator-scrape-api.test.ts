@@ -523,6 +523,17 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		expect(authErr.exitCode).toBe(EXIT_CODES.AUTH);
 	});
 
+	it("keeps platform report filters in the POST body", async (): Promise<void> => {
+		const path = "/api/v1/fanvue/earnings";
+		const body = { channelId: "ch_example", source: ["tip"], transactionOrderIds: ["order1"] };
+		const result = await runWithResponder(
+			tempDir, ["api", "POST", path, "--data", JSON.stringify(body), "--json"], () => okJson({ success: true }),
+		);
+		expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(result.calls).toHaveLength(1);
+		expect(result.calls[0]).toMatchObject({ url: "https://posttu.com" + path, method: "POST", body });
+	});
+
 	it("sends platform GET query parameters without a body and keeps POST working", async (): Promise<void> => {
 		const path = "/api/v1/bluesky/account/me";
 		const body = { channelId: "ch+123" };

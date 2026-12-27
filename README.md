@@ -183,11 +183,11 @@ Use `new` (default) or `recent` for latest, `old` or `oldest` for oldest first, 
 
 ### Raw API Escape Hatch (`posttu api`)
 
-Use `--query` for GET aliases. The original POST endpoints continue to accept JSON. Choose one of the account examples below for your server.
+Follow the endpoint page. Use `--query` for simple GET reads and `--data` for POST reports, searches and batches. Existing JSON POST calls remain supported.
 
 ```bash
 posttu api GET /api/v1/bluesky/account/me --query channelId=ch_bsky_123 --json
-posttu api POST /api/v1/bluesky/account/me --data '{"channelId":"ch_bsky_123"}' --json
+posttu api POST /api/v1/fanvue/earnings --data '{"channelId":"ch_example","source":["tip"]}' --json
 
 posttu api GET /api/v1/bluesky/posts --query channelId=ch_bsky_123 --query limit=10 --json
 
