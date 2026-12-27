@@ -1,7 +1,7 @@
-import { PosttuApiError, type ApiCreatePost, type ApprovePost, type ListPostsQuery, type RejectPost, type PublishingSummary, type PublishWaitResult } from "@posttu/sdk";
+import { PosttuApiError, type PosttuReceipt, type ApiCreatePost, type ApprovePost, type ListPostsQuery, type RejectPost, type PublishingSummary, type PublishWaitResult } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
-import { writeDryRun, writeOutput } from "../output";
+import { writeDryRun, writeOutput, writeReceipt } from "../output";
 import { parseCsvList, parseIntegerOption, parsePositiveIntegerOption } from "../parsers";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
@@ -183,7 +183,16 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 			}
 
 			const { client } = createClientContext(runtime, globals);
-			const response = await client.posts.create(body, { headers });
+			// Keep the accepted write separate from any later status lookup failure.
+			// JSON stderr is buffered and discarded if the command subsequently fails.
+			let creationReceipt: PosttuReceipt | undefined;
+			const response = await client.posts.create(body, {
+				headers,
+				onReceipt(receipt) {
+					creationReceipt = receipt;
+					writeReceipt(runtime, globals, receipt);
+				},
+			});
 			if (!response.data?.length) {
 				writeOutput(runtime, globals, response, "No post IDs returned. Verify the submission before sending again.");
 				return;
@@ -205,6 +214,7 @@ export function registerPostsCommands(program: Command, runtime: CliRuntime): vo
 				throw new CliError(
 					`Created ${response.data.join(", ")}. Check existing IDs with posts:read before posting again.`,
 					authError ? EXIT_CODES.AUTH : EXIT_CODES.ERROR, "POST_READ_FAILED", { ...response, results },
+					creationReceipt,
 				);
 			}
 			writeOutput(runtime, globals, { ...response, results }, checks.map((check) =>

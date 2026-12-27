@@ -1,4 +1,4 @@
-import { Posttu } from "@posttu/sdk";
+import { Posttu, type PosttuReceipt } from "@posttu/sdk";
 import packageInfo from "../package.json";
 
 export const CLI_VERSION = packageInfo.version;
@@ -67,18 +67,21 @@ export class CliError extends Error {
 	public readonly exitCode: ExitCode;
 	public readonly code: string;
 	public readonly details: unknown;
+	public readonly receipt?: PosttuReceipt;
 
 	public constructor(
 		message: string,
 		exitCode: ExitCode = EXIT_CODES.ERROR,
 		code = "CLI_ERROR",
 		details?: unknown,
+		receipt?: PosttuReceipt,
 	) {
 		super(message);
 		this.name = "CliError";
 		this.exitCode = exitCode;
 		this.code = code;
 		this.details = details;
+		this.receipt = receipt;
 		Object.setPrototypeOf(this, new.target.prototype);
 	}
 }

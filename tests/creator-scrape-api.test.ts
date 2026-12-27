@@ -696,3 +696,48 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		});
 	});
 });
+
+describe("recovering a write", () => {
+	let dir: string;
+	beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "posttu-recovery-")); });
+	afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+	const create = ["posts", "create", "--channels", "ch", "--text", "test", "--now", "--idempotency-key", "intent-1"];
+
+	it.each(["unconfirmed", "replayed"])("preserves the %s create receipt when a later read fails", async (mode) => {
+		const headers = new Headers({ "X-Request-Id": "req_current" });
+		if (mode === "unconfirmed") headers.set("Idempotency-Status", mode);
+		else {
+			headers.set("Idempotency-Replayed", "true");
+			headers.set("Idempotency-Original-Request-Id", "req_original");
+		}
+		const result = await runWithResponder(dir, [...create, "--wait", "--json"], ({ method }) =>
+			method === "POST" ? Response.json({ success: true, data: ["p1"] }, { headers })
+				: Response.json({ success: false, error: "Missing read scope" }, { status: 403 }),
+		);
+		expect(result.calls.map(c => c.method)).toEqual(["POST", "GET"]);
+		expect(result.exitCode).toBe(EXIT_CODES.AUTH);
+		const { error } = JSON.parse(result.stderr);
+		expect(error).toMatchObject({ code: "POST_READ_FAILED", details: { data: ["p1"] },
+			receipt: { requestId: "req_current", endpoint: "/api/v1/posts/create" } });
+		if (mode === "unconfirmed") expect(error.warning).toMatch(/do not resubmit/i);
+		else expect(error.receipt).toMatchObject({ replayed: true, originalRequestId: "req_original" });
+	});
+
+	it.each([409, 502])("prints reconciliation IDs for HTTP %i", async (status) => {
+		const result = await runWithResponder(dir, create, () => Response.json({
+			success: false, code: "PARTIAL_WRITE", partial: true, data: ["p1", "p2"],
+			outcomes: [{ id: "p1", accepted: true }, { id: "p2", accepted: false }],
+		}, { status }));
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(result.stderr).toContain("posttu posts list --ids p1,p2");
+		expect(result.calls).toHaveLength(1);
+	});
+
+	it.each([0, -1, "000", "bad id"])("refuses OnlyFans message receipt %j", async (id) => {
+		const result = await runWithResponder(dir, ["onlyfans", "dm", "--channel", "ch", "--chat", "chat", "--text", "test", "--json"],
+			() => Response.json({ success: true, status: 200, data: { id } }));
+		expect(result.exitCode).toBe(EXIT_CODES.ERROR);
+		expect(JSON.parse(result.stderr).error).toMatchObject({ outcome: "unconfirmed", retryable: false });
+		expect(result.calls).toHaveLength(1);
+	});
+});
