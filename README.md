@@ -296,3 +296,7 @@ posttu posts draft post_123 --revision 4 --confirmed-not-published --dry-run --j
 Use `--now` for immediate submission. Without it, the CLI sends `shouldPostImmediately: false` explicitly. Omitting timing in a REST request can default to immediate submission. Create and draft require `posts:write`. Use `posts:read` for list, get and verification. The CLI applies `--phase` and `--status` on the server before pagination.
 
 With `--wait`, create includes a `results` entry for each ID. Get returns a single result. Inspect `outcome` for `published`, `stopped`, `unconfirmed` or `timeout`. The default observation budget is 120000 ms. Use `--timeout` in milliseconds to change it. The command can exit 0 while a post is still pending. On HTTP 409, read `error.details.outcomes` in JSON stderr and verify each ID before sending again. Use the latest revision to stop an eligible retry on one channel. [Track publishing and retries](https://docs.posttu.com/guides/publishing-status).
+
+## Publishing a release
+
+After merging the version and lockfile update, run **Publish verified package** from the GitHub Actions tab on `main`. It installs locked dependencies, checks types, builds and tests the package, then publishes it with npm provenance. Configure the package's npm trusted publisher for this repository and `publish.yml`, or use a scoped `NPM_TOKEN` Actions secret. Never commit registry credentials.
