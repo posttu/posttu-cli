@@ -2,7 +2,7 @@
 
 Command-line interface for **[Posttu](https://posttu.com)** — built for developers, CI/CD pipelines, and AI coding agents (Claude Code, Codex, Cursor, OpenClaw).
 
-Schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any `/api/v1/*` REST endpoint via `posttu api`.
+Turn videos and podcasts into clips, schedule posts across 18+ social platforms, send paywalled OnlyFans, Fansly, and Fanvue broadcasts & DMs, manage your unified inbox, monitor social listening keywords, trigger workflows, run 164 public social media scrapers, verify Svix webhooks, configure MCP in one command, or hit any `/api/v1/*` REST endpoint via `posttu api`.
 
 - **Non-interactive by default** — zero blocking prompts; every command works purely via flags and environment variables
 - **Agent-ready output** — consistent `--json`, `--pretty`, `--dry-run` on every mutating command, and semantic non-zero exit codes
@@ -62,6 +62,60 @@ posttu auth logout
 ```
 
 ---
+
+## Clipper for podcasts and video
+
+CLI 2.7 adds 47 commands under `posttu clipper`. Use `POSTTU_API_KEY` with explicit `clipper:read` access. The member needs Media access for recordings and estimates. Check [additional grants by action](https://docs.posttu.com/api-reference/clipper/overview). Use `--help` on a command to see the fields and a link to its request schema.
+
+```bash
+posttu clipper capabilities --json
+posttu clipper list-sources --kind video --limit 5 --json
+posttu clipper list-projects --status ready --limit 5 --json
+posttu clipper get-project "$PROJECT_ID" --json
+
+# Check an estimate request offline
+posttu clipper estimate --action start --media-id "$MEDIA_ID" \
+  --options '{"mode":"both","count":3,"aspect":"9:16"}' --dry-run --json
+
+# Request a quote and approval with clipper:generate
+posttu clipper estimate --action start --media-id "$MEDIA_ID" \
+  --options '{"mode":"both","count":3,"aspect":"9:16"}' \
+  --request-approval --idempotency-key "$INTENT_ID-estimate" --json
+
+posttu clipper get-estimate "$ESTIMATE_ID" --json
+```
+
+Save a unique `INTENT_ID` before sending the estimate. An estimate costs no credits. When `data.status` is `approved`, check the credit cap against your budget. Use `data.estimateId`, `data.approvalId` and the exact `data.maxCredits` in the start request. Starting a project can spend credits.
+
+```bash
+posttu clipper start --estimate-id "$ESTIMATE_ID" --approval-id "$APPROVAL_ID" \
+  --max-credits "$MAX_CREDITS" --idempotency-key "$INTENT_ID-start" --json
+posttu clipper get-operation "$OPERATION_ID" --json
+
+# Recover an interrupted start
+posttu clipper find-operation --action start_clipper \
+  --request-key "$INTENT_ID-start" --json
+```
+
+Every Clipper command supports `--dry-run`. Write commands require `--idempotency-key` to send. Reuse the same key and input only for an identical retry. The CLI keeps a successful JSON result on stdout and replay metadata on stderr.
+
+Use positional IDs for path parameters. Supply request fields as kebab-case flags, `--body` with a JSON object, `--file` or `--stdin`. JSON field names match the [REST reference](https://docs.posttu.com/api-reference/clipper/overview). Keep private input and preview output out of shared logs. The service checks nested data, member access, revisions and available credits when you send a request.
+
+```bash
+# Read a short excerpt with clipper:transcript
+posttu clipper read-excerpt "$PROJECT_ID" --limit 20 --json
+
+# Preview a cut decision with the current revision
+printf '%s\n' '{"revision":4,"changes":[{"cutId":"intro","patch":{"status":"kept"}}]}' \
+  | posttu clipper edit-project "$PROJECT_ID" --stdin --dry-run --json
+
+# Use clipper:rules to inspect or pause a recurring rule
+posttu clipper list-rules --json
+posttu clipper pause-rule "$RULE_ID" --rule-version "$RULE_VERSION" \
+  --confirm PAUSE --idempotency-key "$INTENT_ID-pause" --dry-run --json
+```
+
+New rules start paused. A member enables them in Posttu. See [the Clipper guide](https://docs.posttu.com/guides/clipper) for private drafts, limits and job events.
 
 ## Quick Examples
 
@@ -205,6 +259,8 @@ Platform requests can fail even with HTTP 200. A malformed response or an explic
 
 ### One-Command MCP Setup for AI Clients
 
+Match the configured profile to the credential. Use [Simple MCP](https://posttu.com/dashboard/clipper?agents=simple) or [Full MCP](https://posttu.com/dashboard/clipper?agents=full) and select **Use a key**. Clipper-only keys for REST and `posttu clipper` cannot authenticate an MCP client. Choose `--profile full` (default) or `--profile simple`. Use [OpenClaw JSON](https://docs.openclaw.ai/tools/mcp) or [Codex TOML](https://developers.openai.com/codex/mcp/) with `POSTTU_API_KEY` set in the client environment. Check the generated destination before merging your settings.
+
 Generate ready-to-paste MCP server configuration pointing to `https://posttu.com/api/v1/mcp`:
 
 ```bash
@@ -213,7 +269,11 @@ posttu mcp config --client claude-desktop
 posttu mcp config --client cursor
 posttu mcp config --client zed
 posttu mcp config --client windsurf
-posttu mcp config --client openclaw --format toml
+posttu mcp config --client openclaw --profile simple
+posttu mcp config --client codex --profile full
+
+# Read the target file and rendered TOML from a JSON result
+posttu mcp config --client codex --profile simple --json
 ```
 
 ### Verify Posttu / Svix Webhooks

@@ -1,7 +1,7 @@
 {
   "name": "@posttu/cli",
-  "version": "2.6.1",
-  "description": "Command-line interface for the Posttu API — schedule social posts, automate OnlyFans/Fansly/Fanvue broadcasts & DMs, scrape 27+ platforms, verify Svix webhooks, and configure MCP for AI agents.",
+  "version": "2.7.0",
+  "description": "Command-line interface for the Posttu API — clip videos and podcasts, schedule social posts, automate OnlyFans/Fansly/Fanvue broadcasts & DMs, scrape 27+ platforms, verify Svix webhooks, and configure MCP for AI agents.",
   "license": "MIT",
   "author": "Posttu <support@posttu.com>",
   "homepage": "https://posttu.com",
@@ -29,7 +29,7 @@
   ],
   "type": "module",
   "bin": {
-    "posttu": "./dist/cli.mjs"
+    "posttu": "dist/cli.mjs"
   },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
@@ -51,6 +51,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
+    "generate:clipper": "node scripts/generate-clipper.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsup && chmod +x dist/cli.mjs",
     "test": "vitest run",
@@ -58,7 +59,7 @@
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
-    "@posttu/sdk": "^5.0.0",
+    "@posttu/sdk": "^5.3.0",
     "commander": "^13.1.0"
   },
   "devDependencies": {

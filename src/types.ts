@@ -61,6 +61,7 @@ export interface CliRuntime {
 	fetch?: typeof globalThis.fetch;
 	streams: CliStreams;
 	isStdoutTty: boolean;
+	readStdin?: () => Promise<string>;
 }
 
 export class CliError extends Error {

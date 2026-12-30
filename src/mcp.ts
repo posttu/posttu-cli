@@ -7,6 +7,7 @@ export const SUPPORTED_MCP_CLIENTS = [
 	"zed",
 	"windsurf",
 	"openclaw",
+	"codex",
 ] as const;
 
 export type McpClientName = (typeof SUPPORTED_MCP_CLIENTS)[number];
@@ -30,13 +31,13 @@ function escapeTomlString(value: string): string {
 	return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-function renderTomlConfig(endpoint: string, authHeader: string): string {
+function renderTomlConfig(endpoint: string, authHeader?: string): string {
 	return [
 		"[mcp_servers.posttu]",
 		`url = "${escapeTomlString(endpoint)}"`,
-		"",
-		"[mcp_servers.posttu.http_headers]",
-		`Authorization = "${escapeTomlString(authHeader)}"`,
+		...(authHeader
+			? ["", "[mcp_servers.posttu.http_headers]", `Authorization = "${escapeTomlString(authHeader)}"`]
+			: ['bearer_token_env_var = "POSTTU_API_KEY"']),
 	].join("\n");
 }
 
@@ -49,6 +50,7 @@ export function buildMcpConfig(options: {
 	baseUrl?: string;
 	apiKey?: string;
 	format?: string;
+	profile?: string;
 }): McpConfigResult {
 	const normalizedClient = options.client.trim().toLowerCase();
 	if (!isSupportedMcpClient(normalizedClient)) {
@@ -59,7 +61,7 @@ export function buildMcpConfig(options: {
 		);
 	}
 
-	const rawFormat = (options.format ?? "json").trim().toLowerCase();
+	const rawFormat = (options.format ?? (normalizedClient === "codex" ? "toml" : "json")).trim().toLowerCase();
 	if (rawFormat !== "json" && rawFormat !== "toml") {
 		throw new CliError(
 			`Unsupported format "${options.format}". Expected "json" or "toml".`,
@@ -67,10 +69,23 @@ export function buildMcpConfig(options: {
 			"UNSUPPORTED_FORMAT",
 		);
 	}
+	if (normalizedClient === "codex" && rawFormat !== "toml") {
+		throw new CliError(
+			"Codex reads TOML. Omit --format and use --json for a JSON result containing the rendered TOML.",
+			EXIT_CODES.USAGE,
+			"UNSUPPORTED_FORMAT",
+		);
+	}
 	const format: McpConfigFormat = rawFormat;
+	// Legacy --format toml is a Codex export, regardless of the source client.
+	const client = format === "toml" ? "codex" : normalizedClient;
 
 	const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
-	const endpoint = `${baseUrl}/api/v1/mcp`;
+	const profile = (options.profile ?? "full").trim().toLowerCase();
+	if (profile !== "full" && profile !== "simple") {
+		throw new CliError("Choose a full or simple MCP profile.", EXIT_CODES.USAGE, "UNSUPPORTED_MCP_PROFILE");
+	}
+	const endpoint = `${baseUrl}/api/v1/mcp${profile === "simple" ? "/simple" : ""}`;
 	const tokenValue = options.apiKey?.trim() || "YOUR_POSTTU_API_KEY";
 	const authHeader = `Bearer ${tokenValue}`;
 
@@ -78,7 +93,7 @@ export function buildMcpConfig(options: {
 	let config: Record<string, unknown>;
 	let cliCommand: string | undefined;
 
-	switch (normalizedClient) {
+	switch (client) {
 		case "claude-desktop":
 			targetFile = "~/Library/Application Support/Claude/claude_desktop_config.json";
 			config = {
@@ -149,23 +164,38 @@ export function buildMcpConfig(options: {
 		case "openclaw":
 			targetFile = "~/.openclaw/openclaw.json";
 			config = {
-				mcpServers: {
+				mcp: {
+					servers: {
+						posttu: {
+							url: endpoint,
+							transport: "streamable-http",
+							headers: { Authorization: options.apiKey?.trim() ? authHeader : "Bearer ${POSTTU_API_KEY}" },
+						},
+					},
+				},
+			};
+			break;
+		case "codex":
+			targetFile = "~/.codex/config.toml";
+			config = {
+				mcp_servers: {
 					posttu: {
 						url: endpoint,
-						headers: {
-							Authorization: authHeader,
-						},
+						...(options.apiKey?.trim()
+							? { http_headers: { Authorization: authHeader } }
+							: { bearer_token_env_var: "POSTTU_API_KEY" }),
 					},
 				},
 			};
 			break;
 	}
 
-	const rendered =
-		format === "toml" ? renderTomlConfig(endpoint, authHeader) : JSON.stringify(config, null, 2);
+	const rendered = format === "toml"
+		? renderTomlConfig(endpoint, options.apiKey?.trim() ? authHeader : undefined)
+		: JSON.stringify(config, null, 2);
 
 	return {
-		client: normalizedClient,
+		client,
 		endpoint,
 		targetFile,
 		format,

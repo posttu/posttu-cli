@@ -10,6 +10,7 @@ interface McpConfigOptions {
 	key?: string;
 	includeKey?: boolean;
 	format?: string;
+	profile?: string;
 }
 
 export function registerMcpCommands(program: Command, runtime: CliRuntime): void {
@@ -19,19 +20,20 @@ export function registerMcpCommands(program: Command, runtime: CliRuntime): void
 
 	mcpCmd
 		.command("config")
-		.description("Print copy-paste MCP server configuration pointing to https://posttu.com/api/v1/mcp")
+		.description("Create a configuration for the Full or Simple Posttu MCP server")
 		.requiredOption(
 			"--client <client>",
 			`Target MCP client (${SUPPORTED_MCP_CLIENTS.join("|")})`,
 		)
+		.option("--profile <profile>", "Choose full or simple", "full")
 		.option("--key <api-key>", "Explicit API key to embed in the generated config")
 		.option(
 			"--include-key",
 			"Embed your active configured/env Posttu API key instead of a placeholder",
 			false,
 		)
-		.option("--format <format>", "Output snippet format: json or toml (default: json)", "json")
-		.action((opts: McpConfigOptions, cmd: Command) => {
+		.option("--format <format>", "Client format. toml exports Codex settings. Use --json for machine-readable output.")
+		.action((opts: McpConfigOptions, cmd: Command): void => {
 			const globals = readGlobals(cmd);
 			const auth = resolveAuth(runtime, globals);
 
@@ -41,6 +43,7 @@ export function registerMcpCommands(program: Command, runtime: CliRuntime): void
 				baseUrl: auth.baseUrl,
 				apiKey: apiKeyToEmbed,
 				format: opts.format,
+				profile: opts.profile,
 			});
 
 			if (globals.json) {

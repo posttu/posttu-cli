@@ -104,7 +104,7 @@ export async function executeRawApiRequest(options: RawApiRequestOptions): Promi
 		let error: PosttuApiError;
 		try {
 			if (response.ok) {
-				return (await readPosttuSuccess(response, options.method, url.pathname, options.onReceipt)) ?? null;
+				return (await readPosttuSuccess(response, options.method, url.pathname, options.onReceipt, serializedBody)) ?? null;
 			}
 			error = await PosttuApiError.fromResponse(response, options.method, options.path);
 		} finally {

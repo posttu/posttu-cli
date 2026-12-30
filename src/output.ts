@@ -138,13 +138,16 @@ export function handleCliError(
 				const ids = Array.isArray(error.details.data) ? error.details.data.filter((item) => typeof item === "string") : [];
 				if (ids.length) parts.push(`Check existing targets before sending again. Run posttu posts list --ids ${ids.join(",")}`);
 			}
-			if (error.partial || error.outcome === "unconfirmed" || error.outcome === "partial_write") {
+			if (error.endpoint.startsWith("/api/v1/clipper/")) {
+				if (isRecord(error.details) && typeof error.details.recovery === "string") parts.push(error.details.recovery);
+			} else if (error.partial || error.outcome === "unconfirmed" || error.outcome === "partial_write") {
 				parts.push("Check each destination before sending again.");
 			}
 			if (error.code) parts.push(`Code: ${error.code}`);
 			if (error.receipt) parts.push(receiptText(error.receipt));
 			if (error.requestId && !error.receipt?.requestId) parts.push(`Request ID: ${error.requestId}`);
-			if (error.canRetry && isPosttuRead(error.method, error.endpoint) && error.retryAfterMs !== undefined) {
+			const clipperLimited = error.endpoint.startsWith("/api/v1/clipper/") && error.status === 429;
+			if (error.retryAfterMs !== undefined && (clipperLimited || (error.canRetry && isPosttuRead(error.method, error.endpoint)))) {
 				parts.push(`Retry after: ${Math.ceil(error.retryAfterMs / 1000)}s`);
 			}
 			runtime.streams.stderr(`${parts.join("\n")}\n`);

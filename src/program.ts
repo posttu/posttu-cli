@@ -6,6 +6,7 @@ import { registerApiCommands } from "./commands/api";
 import { registerAuthCommands } from "./commands/auth";
 import { registerAutomationsCommands } from "./commands/automations";
 import { registerCalendarCommands } from "./commands/calendar";
+import { registerClipperCommands } from "./commands/clipper";
 import { registerCreatorCommands } from "./commands/creator";
 import { registerInboxCommands } from "./commands/inbox";
 import { registerListeningCommands } from "./commands/listening";
@@ -49,7 +50,7 @@ export function createProgram(runtime: CliRuntime): Command {
 	program
 		.name("posttu")
 		.description(
-			"Posttu CLI — social media scheduling, OnlyFans/Fansly/Fanvue automation, unified inbox, scrapers, workflows, webhooks, and MCP setup",
+			"Posttu CLI — Clipper video editing, social media scheduling, OnlyFans/Fansly/Fanvue automation, unified inbox, scrapers, workflows, webhooks, and MCP setup",
 		)
 		.version(CLI_VERSION, "-v, --version", "Display the Posttu CLI version")
 		.option("--json", "Emit machine-readable JSON output", false)
@@ -75,7 +76,8 @@ export function createProgram(runtime: CliRuntime): Command {
 
 	registerAuthCommands(program, runtime);
 	registerPostsCommands(program, runtime);
-	registerMediaCommands(program,runtime);
+	registerMediaCommands(program, runtime);
+	registerClipperCommands(program, runtime);
 	registerBroadcastCommands(program, runtime);
 	registerCalendarCommands(program, runtime);
 	registerInboxCommands(program, runtime);
