@@ -255,6 +255,25 @@ describe("core resource commands", () => {
 		expect(deleted.calls[0]?.url).toBe("https://posttu.com/api/v1/posts/post_del");
 	});
 
+	it("searches the inbox, previews the same request and rejects invalid filters", async (): Promise<void> => {
+		const query = 'keyword:"Product launch" sentiment:negative';
+		const args = ["inbox", "search", "--query", query, "--type", "keyword,comment",
+			"--channels", "one,two", "--limit", "5", "--offset", "10", "--sort", "asc", "--json"];
+		const body = { query, type: ["KEYWORD", "COMMENT"], channelIds: ["one", "two"], limit: 5, offset: 10, sort: "asc" };
+		const preview = await runWithMock(tempDir, [...args, "--dry-run"]);
+		expect(preview.calls).toHaveLength(0);
+		expect(JSON.parse(preview.stdout)).toMatchObject({ body, method: "POST", path: "/api/v1/inbox/search" });
+		const result = await runWithMock(tempDir, args, { success: true, data: { items: [], nextOffset: null } });
+		expect(result.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(result.calls).toEqual([{ method: "POST", url: "https://posttu.com/api/v1/inbox/search", body }]);
+		expect(JSON.parse(result.stdout).data.nextOffset).toBeNull();
+		for (const invalid of [["--type", "unknown"], ["--offset", "200"], ["--limit", "0"], ["--query", " "]]) {
+			const rejected = await runWithMock(tempDir, [...args, ...invalid]);
+			expect(rejected.exitCode).toBe(EXIT_CODES.USAGE);
+			expect(rejected.calls).toHaveLength(0);
+		}
+	});
+
 	it("handles calendar, inbox, listening, and workflows commands", async () => {
 		const cal = await runWithMock(tempDir, [
 			"calendar",

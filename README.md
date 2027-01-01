@@ -196,6 +196,9 @@ posttu calendar list --start 2026-12-01T00:00:00Z --end 2026-12-31T23:59:59Z --j
 
 # Unified inbox
 posttu inbox list --limit 25 --unread --json
+posttu inbox search --query "Complaints about late deliveries last week" --json
+posttu inbox search --query "is:unread since:7d refund" --type COMMENT,MESSAGE --limit 20 --json
+posttu inbox search --query 'keyword:"Product launch" sentiment:negative' --dry-run --json
 posttu inbox reply --item inb_123 --channel ch_ig_1 --platform instagram --text "Appreciate you!"
 posttu inbox dm --channel ch_instagram_1 --platform instagram --to chat_777 --text "Sent you the link!"
 

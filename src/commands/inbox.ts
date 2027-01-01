@@ -2,7 +2,7 @@ import type { PosttuPaths, SendComment, SendMessage } from "@posttu/sdk";
 import type { Command } from "commander";
 import { createClientContext, resolveAuth } from "../config";
 import { writeDryRun, writeOutput } from "../output";
-import { parseNonNegativeIntegerOption, parseNumberOption, parsePositiveIntegerOption } from "../parsers";
+import { parseCsvList, parseNonNegativeIntegerOption, parseNumberOption, parsePositiveIntegerOption } from "../parsers";
 import { CliError, EXIT_CODES, type CliRuntime } from "../types";
 import { readGlobals } from "./helpers";
 
@@ -55,6 +55,55 @@ interface InboxListOptions {
 	unread?: boolean;
 	pinned?: boolean;
 	archived?: boolean;
+}
+
+type InboxSearch = PosttuPaths["POST /api/v1/inbox/search"]["body"];
+type SearchType = NonNullable<InboxSearch["type"]>[number];
+const SEARCH_TYPES: readonly SearchType[] = ["MESSAGE", "COMMENT", "MENTION", "REVIEW", "KEYWORD"];
+
+interface InboxSearchOptions {
+	query: string;
+	type?: string;
+	channels?: string;
+	sort?: string;
+	limit?: string;
+	offset?: string;
+	dryRun?: boolean;
+}
+
+function searchBody(opts: InboxSearchOptions): InboxSearch {
+	const body: InboxSearch = { query: opts.query.trim() };
+	function invalid(message: string): never {
+		throw new CliError(message, EXIT_CODES.USAGE, "INVALID_INBOX_SEARCH");
+	}
+	if (!body.query || body.query.length > 500) invalid("Use 1–500 characters for --query.");
+	if (opts.type !== undefined) {
+		const types = parseCsvList(opts.type.toUpperCase());
+		if (!types.length || types.length > SEARCH_TYPES.length) invalid("Supply 1–5 inbox types.");
+		body.type = types.map((value): SearchType => {
+			const type = SEARCH_TYPES.find((candidate) => candidate === value);
+			if (!type) invalid("Choose --type from " + SEARCH_TYPES.join(", ") + ".");
+			return type;
+		});
+	}
+	if (opts.channels !== undefined) {
+		body.channelIds = parseCsvList(opts.channels);
+		if (!body.channelIds.length || body.channelIds.length > 100 || body.channelIds.some((id) => id.length > 255))
+			invalid("Supply 1–100 channel IDs of up to 255 characters.");
+	}
+	if (opts.sort !== undefined) {
+		if (opts.sort !== "asc" && opts.sort !== "desc") invalid("Use asc or desc for --sort.");
+		body.sort = opts.sort;
+	}
+	if (opts.limit !== undefined) {
+		body.limit = parsePositiveIntegerOption(opts.limit, "--limit");
+		if (body.limit > 100) invalid("Use a --limit of at most 100.");
+	}
+	if (opts.offset !== undefined) {
+		body.offset = parseNonNegativeIntegerOption(opts.offset, "--offset");
+		if (body.offset > 199) invalid("Use an --offset below 200.");
+	}
+	return body;
 }
 
 interface InboxReplyOptions {
@@ -178,6 +227,30 @@ export function registerInboxCommands(program: Command, runtime: CliRuntime): vo
 
 			const response = await client.inbox.list(query);
 			writeOutput(runtime, globals, response);
+		});
+
+	inboxCmd
+		.command("search")
+		.description("Search stored inbox items using natural language and operators without marking them read")
+		.requiredOption("--query <text>", 'Example: "Messages from @sam about refunds" or "from:@sam is:unread"')
+		.option("--type <types>", "Comma-separated MESSAGE, COMMENT, MENTION, REVIEW or KEYWORD")
+		.option("--channels <ids>", "Comma-separated channel IDs")
+		.option("--limit <n>", "Page size (1–100, default 50)")
+		.option("--offset <n>", "Previous data.nextOffset (0–199)")
+		.option("--sort <order>", "Time order for operator-only searches (asc or desc)")
+		.option("--dry-run", "Show the request without searching")
+		.action(async (opts: InboxSearchOptions, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			const body = searchBody(opts);
+			if (opts.dryRun) {
+				writeDryRun(runtime, globals, {
+					dryRun: true, method: "POST", path: "/api/v1/inbox/search",
+					baseUrl: resolveAuth(runtime, globals).baseUrl, body,
+				});
+				return;
+			}
+			const { client } = createClientContext(runtime, globals);
+			writeOutput(runtime, globals, await client.inbox.search(body));
 		});
 
 	inboxCmd
