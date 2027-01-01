@@ -165,7 +165,10 @@ posttu onlyfans dm --channel ch_onlyfans_123 --chat chat_987 --text "Thanks for 
 
 # Fansly profile, DM, and earnings
 posttu fansly me --channel ch_fansly_123
-posttu fansly dm --channel ch_fansly_123 --chat chat_456 --text "Welcome clip!" --price 12
+# --price locks the entire text ($1–$1,000). Omit it for a free DM.
+posttu fansly dm --channel ch_fansly_123 --chat chat_456 --text "Bonus notes" --price 12
+# Access for subscribers or fans who pay $10. An empty array clears restrictions.
+posttu fansly media-permissions --channel ch_fansly_123 --id am_123 --permissions '[{"subscribed":true},{"price":10}]' --dry-run --json
 posttu fansly earnings --channel ch_fansly_123 --json
 
 # Fanvue profile, mass message broadcast, and earnings

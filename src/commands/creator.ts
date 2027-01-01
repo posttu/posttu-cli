@@ -350,19 +350,21 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 		.requiredOption("--channel <id>", "Connected Fansly channel ID")
 		.requiredOption("--chat <chatId>", "Target Fansly chat ID")
 		.requiredOption("--text <text>", "Direct message text")
-		.option("--price <usd>", "Optional PPV price in USD")
+		.option("--price <usd>", "Lock the text for $1–$1,000 USD")
 		.option("--dry-run", "Preview the DM payload without sending", false)
 		.action(async (opts: FanslyDmOptions, cmd: Command) => {
 			const globals = readGlobals(cmd);
 			const price = opts.price !== undefined ? parseNumberOption(opts.price, "--price") : undefined;
 
+			if (price !== undefined && (price < 1 || price > 1000)) {
+				throw new CliError("Fansly locked text requires $1–$1,000.", EXIT_CODES.USAGE, "INVALID_PRICE");
+			}
 			const body: FanslySendMessageApiInput = {
 				channelId: opts.channel,
 				chatId: opts.chat,
-				messageData: {
-					message: opts.text,
-					...(price !== undefined ? { price } : {}),
-				},
+				messageData: price === undefined
+					? { message: opts.text }
+					: { fansly: { lockedText: [{ text: opts.text, permissions: [{ price }] }] } },
 			};
 
 			if (opts.dryRun) {
@@ -586,7 +588,7 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 		.description("Update Fansly access permissions for an account media item or bundle")
 		.requiredOption("--channel <id>", "Connected Fansly channel ID")
 		.requiredOption("--id <offerId>", "Account media ID or media bundle ID")
-		.requiredOption("--permissions <json>", "JSON array of permission objects (or @file.json)")
+		.requiredOption("--permissions <json>", "Inline rules such as [{\"price\":10}] or @file.json. [] clears access rules")
 		.option("--offer-kind <kind>", "Target kind: media or bundle", "media")
 		.option("--dry-run", "Preview the permissions payload without updating", false)
 		.action(async (opts: FanslyMediaPermissionsOptions, cmd: Command) => {
@@ -599,7 +601,10 @@ function registerFanslyCommands(program: Command, runtime: CliRuntime): void {
 					"INVALID_JSON_ARRAY",
 				);
 			}
-			const offerKind = opts.offerKind === "bundle" ? "bundle" : "media";
+			const offerKind = opts.offerKind;
+			if (offerKind !== "media" && offerKind !== "bundle") {
+				throw new CliError("Use media or bundle for --offer-kind.", EXIT_CODES.USAGE, "INVALID_OFFER_KIND");
+			}
 			const body = {
 				channelId: opts.channel,
 				id: opts.id,

@@ -364,6 +364,14 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 			"https://posttu.com/api/v1/fansly/conversations/message/send",
 		);
 
+		expect(fanslyDm.calls[0]?.body).toMatchObject({
+			messageData: { fansly: { lockedText: [{ text: "Welcome!", permissions: [{ price: 10 }] }] } },
+		});
+		expect(fanslyDm.calls[0]?.body).not.toHaveProperty("messageData.message");
+		const invalid = await runWithResponder(tempDir, ["fansly", "dm", "--channel", "ch", "--chat", "chat", "--text", "secret", "--price", "0.99", "--json"], () => okJson({}));
+		expect(invalid.exitCode).toBe(EXIT_CODES.USAGE);
+		expect(invalid.calls).toHaveLength(0);
+
 		const fanvueBroadcast = await runWithResponder(
 			tempDir,
 			[
