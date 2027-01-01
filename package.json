@@ -1,6 +1,6 @@
 {
   "name": "@posttu/cli",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "Command-line interface for the Posttu API — clip videos and podcasts, schedule social posts, automate OnlyFans/Fansly/Fanvue broadcasts & DMs, scrape 27+ platforms, verify Svix webhooks, and configure MCP for AI agents.",
   "license": "MIT",
   "author": "Posttu <support@posttu.com>",

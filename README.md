@@ -138,6 +138,15 @@ posttu posts approve --ids post_1,post_2
 posttu posts reject --ids post_3 --reason "Update hero thumbnail"
 ```
 
+### OnlyFans list members
+
+Use `onlyfans:read`. Choose either a custom list ID or comma-separated user IDs. Both commands support `--dry-run`. For lists, pass `nextOffset` as `--offset` until null. The default page size is 20 and the maximum is 50.
+
+```bash
+posttu onlyfans list-members --channel ch_of123 --list-id 12345 --limit 20 --offset 0 --json
+posttu onlyfans list-members --channel ch_of123 --ids 1001,1002 --json
+```
+
 ### Creator Platform Shortcuts (OnlyFans, Fansly, Fanvue)
 
 ```bash

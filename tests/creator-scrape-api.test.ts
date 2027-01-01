@@ -602,6 +602,26 @@ describe("creator shortcuts, scrapers, raw API, and errors", () => {
 		expect(JSON.parse(read.stderr).error).toMatchObject({ message: "Reconnect", retryable: false });
 	});
 
+	it("reads OnlyFans list pages or known IDs and rejects ambiguous arguments offline", async (): Promise<void> => {
+		const base = ["onlyfans", "list-members", "--channel", "ch", "--json"];
+		const page = ["--list-id", "12345", "--limit", "10", "--offset", "2"];
+		const respond = (): Response => okJson({ success: true, data: {}, nextOffset: null });
+		const preview = await runWithResponder(tempDir, [...base, ...page, "--dry-run"], respond);
+		expect(preview.calls).toHaveLength(0);
+		expect(JSON.parse(preview.stdout)).toMatchObject({ method: "POST", path: "/api/v1/onlyfans/lists/members" });
+		const list = await runWithResponder(tempDir, [...base, ...page], respond);
+		expect(list.exitCode).toBe(EXIT_CODES.SUCCESS);
+		expect(list.calls[0]?.body).toEqual({ channelId: "ch", listId: "12345", limit: 10, offset: 2 });
+		expect(JSON.parse(list.stdout).nextOffset).toBeNull();
+		const lookup = await runWithResponder(tempDir, [...base, "--ids", "1,2"], respond);
+		expect(lookup.calls[0]?.body).toEqual({ channelId: "ch", ids: ["1", "2"] });
+		for (const args of [[], ["--ids", "1", "--list-id", "2"], ["--ids", "1", "--offset", "0"], ["--list-id", "2", "--limit", "51"]]) {
+			const invalid = await runWithResponder(tempDir, [...base, ...args], respond);
+			expect(invalid.exitCode).toBe(EXIT_CODES.USAGE);
+			expect(invalid.calls).toHaveLength(0);
+		}
+	});
+
 	it("executes OnlyFans message-stats and Fansly media/stats commands", async () => {
 		const ofStats = await runWithResponder(
 			tempDir,

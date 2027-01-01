@@ -24,6 +24,14 @@ interface ChannelOnlyOptions {
 	channel: string;
 }
 
+interface OnlyfansListMembersOptions extends ChannelOnlyOptions {
+	listId?: string;
+	ids?: string;
+	limit?: string;
+	offset?: string;
+	dryRun?: boolean;
+}
+
 interface OnlyfansMessageStatsOptions {
 	channel: string;
 	queue: string;
@@ -135,6 +143,47 @@ function registerOnlyfansCommands(program: Command, runtime: CliRuntime): void {
 	const ofCmd = program
 		.command("onlyfans")
 		.description("Automate OnlyFans creator profile, paywalled broadcasts, and direct messages");
+
+	ofCmd
+		.command("list-members")
+		.description("Page through an OnlyFans list or look up known users")
+		.requiredOption("--channel <id>", "Connected OnlyFans channel ID")
+		.option("--list-id <id>", "Numeric custom list ID")
+		.option("--ids <csv>", "Comma-separated user IDs")
+		.option("--limit <n>", "List page size from 1 to 50, default 20")
+		.option("--offset <n>", "List offset from nextOffset, default 0")
+		.option("--dry-run", "Preview the request without sending it")
+		.action(async (opts: OnlyfansListMembersOptions, cmd: Command): Promise<void> => {
+			const globals = readGlobals(cmd);
+			const ids = opts.ids === undefined ? undefined : parseCsvList(opts.ids);
+			if (
+				(opts.listId === undefined) === (ids === undefined) ||
+				(ids && (!ids.length || opts.limit !== undefined || opts.offset !== undefined)) ||
+				(opts.listId !== undefined && !/^[1-9]\d*$/.test(opts.listId))
+			) {
+				throw new CliError("Use --list-id with optional --limit and --offset, or --ids alone.", EXIT_CODES.USAGE, "INVALID_SELECTOR");
+			}
+			const limit = opts.limit === undefined ? undefined : parsePositiveIntegerOption(opts.limit, "--limit");
+			if (limit !== undefined && limit > 50)
+				throw new CliError("--limit cannot exceed 50.", EXIT_CODES.USAGE, "INVALID_LIMIT");
+			const offset = opts.offset === undefined ? undefined : parseNonNegativeIntegerOption(opts.offset, "--offset");
+			const body = ids ? { channelId: opts.channel, ids } : { channelId: opts.channel, listId: opts.listId, limit, offset };
+			const path = "/api/v1/onlyfans/lists/members";
+			const auth = resolveAuth(runtime, globals);
+			if (opts.dryRun) {
+				writeDryRun(runtime, globals, { dryRun: true, method: "POST", path, baseUrl: auth.baseUrl, body });
+				return;
+			}
+			const response = await executeRawApiRequest({
+				auth,
+				method: "POST",
+				path,
+				body,
+				timeoutMs: globals.timeout ?? DEFAULT_TIMEOUT_MS,
+				...rawTransport(runtime, globals),
+			});
+			writeOutput(runtime, globals, response);
+		});
 
 	for (const kind of ["blocked", "restricted"] as const) {
 		ofCmd
